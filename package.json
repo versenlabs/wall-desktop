@@ -1,6 +1,6 @@
 {
   "name": "wall-desktop",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "The Wall — a website blocker you pass by holding your presence, not by clicking through.",
   "main": "main.js",
   "private": true,
@@ -35,6 +35,7 @@
       "autostart.js",
       "apps.js",
       "phone.js",
+      "statedir.js",
       "app-gate.ps1",
       "phone-app/**/*",
       "ui/**/*",

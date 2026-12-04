@@ -8,6 +8,7 @@ const { startCompanionServer, COMPANION_PORT } = require('./companion');
 const autostart = require('./autostart');
 const apps = require('./apps');
 const phone = require('./phone');
+const statedir = require('./statedir');
 
 // Pin the app name BEFORE anything reads app.getPath('userData'): Electron
 // derives userData from the app name, and when the app is launched by a path
@@ -60,12 +61,11 @@ let stateLoadFailed = false;
 
 // Where state.json and the breadcrumb log live. In development that is the app
 // folder itself — deliberate, so it survives the app elevating into a different
-// Windows profile. A PACKAGED build cannot write next to its own files (the
-// install dir is read-only to a non-elevated write and the sources may sit in
-// an asar), so there it uses the per-user data dir, which app.setName() above
-// has already pinned to %APPDATA%\wall-desktop — never the "Electron"
-// fallback that once read as a factory reset.
-const STATE_DIR = app.isPackaged ? app.getPath('userData') : __dirname;
+// Windows profile. A PACKAGED build keeps it in %ProgramData%\The Wall,
+// locked to administrators at every elevated start (statedir.js): the Wall
+// runs elevated and runs its own adb copy from here, so a folder the user can
+// write would let anything running as the user swap that exe and get admin.
+const STATE_DIR = app.isPackaged ? statedir.packagedStateDir() : __dirname;
 
 // Local webcam recordings of meditation sessions (opt-in, see settings.recordSessions).
 // Deliberately NOT under STATE_DIR: in dev that's the project source folder, and
@@ -87,14 +87,17 @@ const SESSION_LOG_DIR = path.join(app.getPath('documents'), 'wall-desktop', 'med
 // (one line per door event). Next to the meditation logs, for the same reason.
 const DOOR_DIR = path.join(app.getPath('documents'), 'wall-desktop', 'door-notes');
 
-// One-time move of a pre-existing userData state.json into the app directory.
-// Only runs when the app dir has no state yet AND the old file is readable.
+// One-time move of a pre-existing userData state.json into STATE_DIR, for a
+// development checkout only. An installed Wall never imports it: userData is
+// writable by anything running as the user, and the state names the program
+// the elevated Wall runs for the phone sync.
+// Only runs when STATE_DIR has no state yet AND the old file is readable.
 function migrateLegacyState() {
+  if (app.isPackaged) return;
   try {
     if (fs.existsSync(path.join(STATE_DIR, 'state.json'))) return;
     const legacy = path.join(app.getPath('userData'), 'state.json');
-    // In a packaged build STATE_DIR already IS userData — there is nothing to
-    // migrate and copying a file onto itself would truncate it.
+    // Copying a file onto itself would truncate it.
     if (path.resolve(legacy) === path.resolve(STATE_DIR, 'state.json')) return;
     if (!fs.existsSync(legacy)) return;
     fs.copyFileSync(legacy, path.join(STATE_DIR, 'state.json'));
@@ -1960,6 +1963,17 @@ if (process.argv.includes('--print-state')) {
     if (!argv.includes(autostart.AUTOSTART_FLAG)) showMain();
   });
 
+  // Every Wall window shows only its own local pages and runs elevated, so none
+  // may navigate away or open a new window. Sites open in the user's browser,
+  // through shell.openExternal, never inside the Wall.
+  app.on('web-contents-created', (_e, contents) => {
+    contents.on('will-navigate', (ev, url) => {
+      if (!url.startsWith('file://')) ev.preventDefault();
+    });
+    contents.on('will-attach-webview', (ev) => ev.preventDefault());
+    contents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  });
+
   app.whenReady().then(async () => {
     // --no-admin: dev-only escape hatch — UI works, hosts writes will fail
     if (!process.argv.includes('--no-admin') && !isElevated()) {
@@ -1977,6 +1991,10 @@ if (process.argv.includes('--print-state')) {
     // demonstrably shared by both (last-run.log written elevated is readable
     // normally), so it is the only trustworthy home for this file.
     const userDataDir = STATE_DIR;
+    if (app.isPackaged && isElevated()) {
+      const locked = statedir.secureStateDir(STATE_DIR);
+      logBreadcrumb(`statedir | ${locked.steps.concat(locked.errors).join(' | ') || 'nothing to do'}`);
+    }
     migrateLegacyState();
     state = loadState(userDataDir);
     stateLoadFailed = loadState.lastError !== null && fs.existsSync(path.join(STATE_DIR, 'state.json'));

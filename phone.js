@@ -22,7 +22,7 @@
 
 const path = require('node:path');
 const fs = require('node:fs');
-const { execFile } = require('node:child_process');
+const { execFile, spawnSync } = require('node:child_process');
 
 // What is kept off the phone. One package for now; the planner and the adb
 // wrapper take the name as an argument, so a list is a small step.
@@ -178,20 +178,41 @@ function adbCandidates({ env = {}, heldDirs = [] } = {}) {
   return out;
 }
 
+// Whether a file carries a valid Authenticode signature from Google LLC, the
+// publisher of platform-tools. Run on the COPY, inside the locked folder, so
+// nothing can swap the file between the check and its use.
+function googleSigned(file) {
+  const quoted = "'" + String(file).replace(/'/g, "''") + "'";
+  const ps = `$s = Get-AuthenticodeSignature -LiteralPath ${quoted}; ` +
+    `if ($s.Status -eq 'Valid' -and $s.SignerCertificate.Subject -like 'CN=Google LLC,*') { 'ok' } else { 'no' }`;
+  const r = spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', ps],
+    { encoding: 'utf8', windowsHide: true });
+  return r.status === 0 && String(r.stdout || '').trim() === 'ok';
+}
+
 // The Wall's private copy: adb.exe under COPY_NAME next to its DLLs. Copies only
-// what changed (size), so calling it on every start is cheap. Returns the path
-// of the copy, or throws with a plain reason.
-function ensureAdbCopy(srcExe, destDir) {
+// what changed (size), so calling it on every start is cheap. The Wall runs this
+// copy elevated, and the source sits in a folder the user can write, so every
+// file it copies must be signed by Google; anything else is deleted and
+// refused. Returns the path of the copy, or throws with a plain reason.
+function ensureAdbCopy(srcExe, destDir, { verify = googleSigned } = {}) {
   if (path.basename(String(srcExe)).toLowerCase() !== 'adb.exe') throw new Error('pick adb.exe');
   if (!fs.existsSync(srcExe)) throw new Error(`${srcExe} isn't there`);
   fs.mkdirSync(destDir, { recursive: true });
   const same = (a, b) => fs.existsSync(b) && fs.statSync(a).size === fs.statSync(b).size;
+  const place = (from, to) => {
+    fs.copyFileSync(from, to);
+    if (!verify(to)) {
+      fs.rmSync(to, { force: true });
+      throw new Error(`${path.basename(from)} isn't signed by Google, so the Wall won't run it`);
+    }
+  };
   const dest = path.join(destDir, COPY_NAME);
-  if (!same(srcExe, dest)) fs.copyFileSync(srcExe, dest);
+  if (!same(srcExe, dest)) place(srcExe, dest);
   for (const name of SIBLINGS) {
     const from = path.join(path.dirname(srcExe), name);
     const to = path.join(destDir, name);
-    if (fs.existsSync(from) && !same(from, to)) fs.copyFileSync(from, to);
+    if (fs.existsSync(from) && !same(from, to)) place(from, to);
   }
   return dest;
 }

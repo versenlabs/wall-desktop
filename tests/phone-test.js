@@ -271,20 +271,47 @@ function fakePhone({ present = true, state = 'device' } = {}) {
   fs.writeFileSync(path.join(srcDir, 'AdbWinApi.dll'), 'API');
   fs.writeFileSync(path.join(srcDir, 'AdbWinUsbApi.dll'), 'USBAPI');
   fs.writeFileSync(path.join(srcDir, 'fastboot.exe'), 'NOT-COPIED');
-  const copy = phone.ensureAdbCopy(path.join(srcDir, 'adb.exe'), destDir);
+  const signed = { verify: () => true }; // these fakes stand in for Google-signed files
+  const copy = phone.ensureAdbCopy(path.join(srcDir, 'adb.exe'), destDir, signed);
   check('copy: adb.exe lands under the Wall\'s own name', path.basename(copy) === 'wall-adb.exe' && fs.readFileSync(copy, 'utf8') === 'ADB-BINARY');
   check('copy: the two DLLs come along, nothing else does', fs.existsSync(path.join(destDir, 'AdbWinApi.dll')) &&
     fs.existsSync(path.join(destDir, 'AdbWinUsbApi.dll')) && !fs.existsSync(path.join(destDir, 'fastboot.exe')));
   const before = fs.statSync(copy).mtimeMs;
-  phone.ensureAdbCopy(path.join(srcDir, 'adb.exe'), destDir);
+  phone.ensureAdbCopy(path.join(srcDir, 'adb.exe'), destDir, signed);
   check('copy: calling it again leaves an identical copy alone', fs.statSync(copy).mtimeMs === before);
   let threw = '';
-  try { phone.ensureAdbCopy(path.join(srcDir, 'fastboot.exe'), destDir); } catch (e) { threw = e.message; }
+  try { phone.ensureAdbCopy(path.join(srcDir, 'fastboot.exe'), destDir, signed); } catch (e) { threw = e.message; }
   check('copy: only an adb.exe is accepted', /adb\.exe/.test(threw));
   threw = '';
-  try { phone.ensureAdbCopy(path.join(base, 'nope', 'adb.exe'), destDir); } catch (e) { threw = e.message; }
+  try { phone.ensureAdbCopy(path.join(base, 'nope', 'adb.exe'), destDir, signed); } catch (e) { threw = e.message; }
   check('copy: a missing file says so', /isn't there/.test(threw));
+
+  // The Wall runs the copy elevated, so an unsigned file never stays in its folder.
+  const evilDest = path.join(base, 'phone-tools-2');
+  threw = '';
+  try { phone.ensureAdbCopy(path.join(srcDir, 'adb.exe'), evilDest); } catch (e) { threw = e.message; }
+  check('copy: an adb.exe not signed by Google is refused', /isn't signed by Google/.test(threw));
+  check('copy: and the refused copy is deleted', !fs.existsSync(path.join(evilDest, 'wall-adb.exe')));
+  const evilDll = path.join(base, 'phone-tools-3');
+  threw = '';
+  try { phone.ensureAdbCopy(path.join(srcDir, 'adb.exe'), evilDll, { verify: (f) => !f.endsWith('.dll') }); } catch (e) { threw = e.message; }
+  check('copy: an unsigned DLL beside a signed adb is refused too', /AdbWinApi\.dll isn't signed/.test(threw) &&
+    !fs.existsSync(path.join(evilDll, 'AdbWinApi.dll')));
   fs.rmSync(base, { recursive: true, force: true });
+
+  // Against a real platform-tools, when this machine has one
+  const sdkAdb = [process.env.ANDROID_HOME, process.env.ANDROID_SDK_ROOT, 'D:\\Software\\AndroidBuild\\sdk',
+    path.join(process.env.LOCALAPPDATA || '', 'Android', 'Sdk')]
+    .filter(Boolean).map((d) => path.join(d, 'platform-tools', 'adb.exe')).find((p) => fs.existsSync(p));
+  if (sdkAdb) {
+    const realDest = fs.mkdtempSync(path.join(os.tmpdir(), 'wall-adb-real-'));
+    let ok = true;
+    try { phone.ensureAdbCopy(sdkAdb, realDest); } catch { ok = false; }
+    check('copy: the real, Google-signed adb and its DLLs are accepted', ok && fs.existsSync(path.join(realDest, 'wall-adb.exe')));
+    fs.rmSync(realDest, { recursive: true, force: true });
+  } else {
+    console.log('SKIP — no platform-tools on this machine for the real-signature check');
+  }
 
   const cands = phone.adbCandidates({ env: { ANDROID_HOME: 'C:\\sdk', LOCALAPPDATA: 'C:\\Users\\u\\AppData\\Local' }, heldDirs: ['C:\\Tools\\ADB_AppControl'] });
   check('candidates: SDK folders and held apps\' folders, all ending in adb.exe', cands.length === 5 && cands.every((c) => c.endsWith('adb.exe')) &&

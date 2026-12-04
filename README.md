@@ -13,8 +13,9 @@ impulse and the scroll.
   Each site can have its own stare length and unlock time.
 - **Apps**: holds any Windows program behind a stare.
 - **Schedules**: wall a site only at certain hours or days.
-- **Filter**: walls searches by keyword, and adult sites. This needs the browser companion
-  extension, which isn't published yet.
+- **Filter**: walls searches by keyword, and adult sites. This needs the
+  [browser companion extension](https://github.com/versenlabs/wall-extension), which also
+  walls tabs that were already open when an unlock ran out.
 - **Hard lock**: once armed, nothing can be loosened in the moment. There are two doors out:
   opening the wall for the day takes a 20-minute wait and a stare; changing settings takes a
   written request, a 24-hour wait and a stare.
