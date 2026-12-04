@@ -1,0 +1,1340 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>THE WALL — CHLADNI TIDE</title>
+<style>
+  :root {
+    --bg: #0a0a0c;
+    --word: rgba(232, 230, 224, 0.35);
+    --ctl: rgba(232, 230, 224, 0.8);
+  }
+  html, body {
+    margin: 0;
+    padding: 0;
+    height: 100%;
+    background: var(--bg);
+    color: var(--word);
+    font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+    overflow: hidden;
+    cursor: none;
+    -webkit-user-select: none;
+    user-select: none;
+  }
+  #gl { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+
+  #word {
+    position: fixed;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    font-size: 13px;
+    letter-spacing: 0.5em;
+    text-transform: uppercase;
+    color: var(--word);
+    opacity: 0;
+    transform: translateY(-40vh);
+    transition: opacity 1.4s ease;
+    pointer-events: none;
+    z-index: 3;
+  }
+  #word.on { opacity: 1; }
+
+  #controls {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 18px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 10px 22px;
+    padding: 0 24px;
+    z-index: 7;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 900ms ease;
+    font-size: 11px;
+    letter-spacing: 0.2em;
+    text-transform: lowercase;
+    color: var(--ctl);
+  }
+  body.reveal { cursor: default; }
+  body.reveal #controls { opacity: 1; pointer-events: auto; transition: opacity 220ms ease; }
+
+  #controls label { display: flex; align-items: center; gap: 8px; opacity: 0.8; }
+  #controls label:hover { opacity: 1; }
+  #controls input[type=range] {
+    -webkit-appearance: none;
+    width: 82px;
+    height: 1px;
+    background: currentColor;
+    outline: none;
+    opacity: 0.7;
+    cursor: pointer;
+  }
+  #controls input[type=range]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    background: var(--ctl);
+  }
+  #controls .val { min-width: 38px; text-align: right; font-variant-numeric: tabular-nums; opacity: 0.7; }
+  #controls button {
+    font-family: inherit;
+    font-size: 11px;
+    letter-spacing: 0.2em;
+    color: inherit;
+    background: transparent;
+    border: 1px solid currentColor;
+    padding: 5px 10px;
+    cursor: pointer;
+    opacity: 0.55;
+  }
+  #controls button.on { opacity: 1; }
+  #keys { width: 100%; text-align: center; opacity: 0.4; letter-spacing: 0.15em; margin-top: 4px; }
+
+  #info {
+    position: fixed;
+    left: 20px;
+    bottom: 18px;
+    z-index: 7;
+    font-size: 11px;
+    letter-spacing: 0.25em;
+    text-transform: lowercase;
+    color: var(--ctl);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 400ms ease;
+    font-variant-numeric: tabular-nums;
+  }
+  #info.on { opacity: 0.3; }
+
+  #tone-label {
+    position: fixed;
+    left: 20px;
+    top: 18px;
+    z-index: 7;
+    font-size: 12px;
+    line-height: 1.8;
+    letter-spacing: 0.2em;
+    color: var(--ctl);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 400ms ease;
+    font-variant-numeric: tabular-nums;
+    white-space: pre;
+  }
+  #tone-label.on { opacity: 0.55; }
+  #tone-label.flash { opacity: 1; }
+
+  /* Embedded as a meditation style (meditate.html loads this page with
+     ?embed). The session owns the chrome, so none of ours shows: no sliders,
+     no word, no readouts. Only the tunnel, the sand and the sound. */
+  body.embed #controls, body.embed #word, body.embed #info, body.embed #tone-label { display: none; }
+</style>
+</head>
+<body>
+  <canvas id="gl"></canvas>
+  <div id="word" class="on">space · sound</div>
+  <div id="info"></div>
+  <div id="tone-label"></div>
+  <div id="controls">
+    <label>period <input type="range" id="period" min="-5" max="4.585" step="0.01"><span class="val" id="periodV"></span></label>
+    <label>jitter <input type="range" id="jitter" min="0" max="0.4" step="0.01"><span class="val" id="jitterV"></span></label>
+    <label>contrast <input type="range" id="contrast" min="0.0" max="1.6" step="0.01"><span class="val" id="contrastV"></span></label>
+    <label>trail <input type="range" id="trail" min="0.1" max="0.8" step="0.01"><span class="val" id="trailV"></span></label>
+    <label>depth <input type="range" id="octaves" min="2" max="8" step="0.25"><span class="val" id="octavesV"></span></label>
+    <label>wander <input type="range" id="wander" min="0" max="1" step="0.02"><span class="val" id="wanderV"></span></label>
+    <label>peak <input type="range" id="peak" min="0.03" max="0.30" step="0.01"><span class="val" id="peakV"></span></label>
+    <label>bore <input type="range" id="bore" min="0.3" max="2.5" step="0.02"><span class="val" id="boreV"></span></label>
+    <label>grain <input type="range" id="ring" min="1" max="12" step="0.25"><span class="val" id="ringV"></span></label>
+    <label>sand <input type="range" id="sand" min="0" max="60000" step="1000"><span class="val" id="sandV"></span></label>
+    <label>shake <input type="range" id="shake" min="0" max="3" step="0.02"><span class="val" id="shakeV"></span></label>
+    <label>tone <input type="range" id="tone" min="1" max="10" step="0.5"><span class="val" id="toneV"></span></label>
+    <label>reply <input type="range" id="reply" min="0" max="1" step="0.02"><span class="val" id="replyV"></span></label>
+    <label>flow <input type="range" id="flow" min="0.2" max="2.5" step="0.02"><span class="val" id="flowV"></span></label>
+    <label>volume <input type="range" id="volume" min="0" max="1" step="0.01"><span class="val" id="volumeV"></span></label>
+    <button id="audioBtn" type="button">breath</button>
+    <button id="droneBtn" type="button">drone</button>
+    <button id="resetBtn" type="button">reset</button>
+    <span id="keys">space · sound &nbsp; a · breath &nbsp; d · drone &nbsp; i · readout &nbsp; t · tone &nbsp; k · keep &nbsp; [ ] · period &nbsp; - = · contrast &nbsp; r · reset</span>
+  </div>
+
+<script>
+'use strict';
+
+// The chladni tide — the tunnel tide with sand on its wall.
+//
+// The tunnel is unchanged: depth comes from how far out from the centre a
+// pixel sits, Z = bore / r, and each breath is a ring that either shrinks to
+// the vanishing point or opens out of it and passes you.
+//
+// What is added is a Chladni plate, wrapped around the bore. The simulator
+// this comes from drives a square plate with
+//     f(x,y) = a sin(pi n x) sin(pi m y) + b sin(pi m x) sin(pi n y)
+// and scatters grains that settle wherever |f| is small. A cylinder's
+// standing waves are the same idea in its own coordinates:
+//     s(th,v) = a cos(m th) sin(pi n v) + b cos(n th) sin(pi m v)
+// with th the angle around the bore and v the normalised depth into it. The
+// angular term is periodic by construction, so the figure closes on itself,
+// and the projection does the rest: nodal DIAMETERS come out as spokes and
+// nodal CIRCLES as rings — which is what a Chladni figure looks like anyway.
+//
+// The grains are real, not a shaded field: some tens of thousands of them,
+// each taking a random step whose size is proportional to |s| at its own
+// position, exactly as in the original. A grain sitting on a node barely
+// moves and stays; a grain anywhere else is thrown until it finds one.
+//
+// The breath is what shakes the plate. A grain is only thrown when a wave
+// front is passing over it, and hardest at the frothing moment — so the sand
+// is a direct readout of the tide, the figure dissolves as each ring sweeps
+// through, and it re-forms into a NEW mode behind it. Between breaths the
+// plate is still and the figure stands.
+
+// --- parameters ---------------------------------------------------------------
+
+const DEFAULTS = {
+  period: 11, jitter: 0.15, contrast: 0.45, trail: 0.32, octaves: 5,
+  wander: 0.7, peak: 0.10, bore: 1.0, ring: 3.5,
+  sand: 20000, shake: 1.0, tone: 4, reply: 0.26,
+  flow: 1.0, volume: 0.5, audio: true, drone: true,
+};
+const STORE = 'wall.chladni.params';
+let P = { ...DEFAULTS };
+
+// Embedded as a meditation style (see the end of this script). When it is,
+// the plate reports what it does to the session, which logs it next to the
+// sitter's own noticing presses: a tide starting, the sand being thrown at a
+// breath's peak, the figure re-forming. Those are the moments most likely to
+// pull a wandering mind back from outside, so the log has to hold them.
+const EMBED = /[?&]embed\b/.test(location.search);
+function emit(ev, data) {
+  if (!EMBED || window.parent === window) return;
+  try { window.parent.postMessage({ wall: 'style-event', ev, ...data }, '*'); } catch { /* no parent */ }
+}
+try { P = { ...DEFAULTS, ...(JSON.parse(localStorage.getItem(STORE) || '{}')) }; } catch { /* defaults */ }
+function save() { try { localStorage.setItem(STORE, JSON.stringify(P)); } catch { /* fine */ } }
+
+// Depth in bore radii. ZNEAR puts the ring well outside the screen corners,
+// ZFAR is as good as the vanishing point.
+const ZNEAR = 0.45, ZFAR = 90, ZSPAN = Math.log(ZFAR / ZNEAR);
+
+// The sand lives in an annulus: out to the screen corners, in to a small
+// radius short of the centre, where the bore's coordinates change so fast
+// per pixel that no figure could resolve anyway.
+const R_OUT = 0.95, R_IN = 0.035, R_SPAN = Math.log(R_OUT / R_IN);
+
+// --- the cycle ------------------------------------------------------------------
+
+const rand = (a, b) => a + Math.random() * (b - a);
+const randInt = (a, b) => Math.floor(rand(a, b + 1));
+const smooth = (t) => { t = Math.min(Math.max(t, 0), 1); return t * t * (3 - 2 * t); };
+
+let cycleIndex = 0;
+let sighCountdown = randInt(8, 20);
+
+function envelopeOf(c, t) {
+  if (t < c.rise) {
+    const u = t / c.rise;
+    return { phase: 'rise', env: c.amp * (0.6 * smooth(u) + 0.4 * (1 - Math.pow(1 - u, 2.2))) };
+  }
+  t -= c.rise;
+  if (t < c.hold) return { phase: 'hold', env: c.amp * (1 - 0.04 * (t / c.hold)) };
+  t -= c.hold;
+  if (t < c.fall) {
+    const u = t / c.fall;
+    return { phase: 'fall', env: c.amp * 0.96 * Math.pow(1 - smooth(u), 1.4) };
+  }
+  return { phase: 'empty', env: 0 };
+}
+
+const CUM_N = 256;
+
+function makeCycle() {
+  cycleIndex++;
+  const dur = P.period * Math.exp(rand(-1, 1) * P.jitter);
+  let rise = 0.40 * rand(0.9, 1.1);
+  let hold = 0.10 * rand(0.6, 1.4);
+  let fall = 0.42 * rand(0.9, 1.1);
+  let empty = 0.08 * rand(0.3, 2.2);
+  const sum = rise + hold + fall + empty;
+  rise = dur * rise / sum; hold = dur * hold / sum; fall = dur * fall / sum; empty = dur * empty / sum;
+  let amp = 1.0;
+  if (--sighCountdown <= 0) { amp = 1.3; sighCountdown = randInt(8, 20); }
+  const c = { rise, hold, fall, empty, dur, amp, index: cycleIndex, dir: (cycleIndex % 2) ? 1 : -1 };
+  const u = 0.5 + rand(-1, 1) * 0.30 * P.wander;
+  c.peak = { u, z: ZNEAR * Math.exp(ZSPAN * u), w: P.peak * 4.3 * (1 + rand(-1, 1) * 0.35 * P.wander) };
+  c.cum = new Float32Array(CUM_N + 1);
+  let acc = 0;
+  for (let i = 1; i <= CUM_N; i++) {
+    acc += 0.35 + envelopeOf(c, (i - 0.5) / CUM_N * dur).env;
+    c.cum[i] = acc;
+  }
+  const iFall = Math.min(CUM_N, Math.round((rise + hold + fall) / dur * CUM_N));
+  c.cumEnd = c.cum[iFall];
+  c.seed = rand(-100, 100);
+  return c;
+}
+
+function progressOf(c, t) {
+  if (t >= c.dur) return (c.cum[CUM_N] + 0.35 * (t - c.dur) * CUM_N / c.dur) / c.cumEnd;
+  const u = Math.min(Math.max(t / c.dur, 0), 1) * CUM_N;
+  const i = Math.min(Math.floor(u), CUM_N - 1);
+  const f = u - i;
+  return (c.cum[i] * (1 - f) + c.cum[i + 1] * f) / c.cumEnd;
+}
+
+let cur = makeCycle();
+let cycleStart = 0;
+let waves = [];
+
+const frontZ = (prog, dir) => ZNEAR * Math.exp(ZSPAN * (dir > 0 ? prog : 1 - prog));
+
+function spawn(c, start) {
+  waves.push({ c, start, amp: 0, lag: 0, prog: 0, pk: 0, pkA: 0, z: ZNEAR });
+  if (waves.length > 3) waves.shift();
+}
+
+// --- the plate --------------------------------------------------------------------
+//
+// The mode the sand is currently settling into, and the one it is leaving.
+// A new mode is drawn at each breath's frothing moment, when the grains are
+// flying anyway, so the figure is never seen to switch — it is seen to be
+// scattered and then to come back different.
+
+let mode = newMode(), modeArmed = false, frothing = false;
+let sandTick = 0, sandDue = 0;
+
+function newMode() {
+  const t = P.tone;
+  // m and n must be at least two apart. m == n collapses the figure to
+  // nothing, and neighbours are worse than nothing: the two spoke patterns
+  // drift in and out of step exactly once around the bore, so the figure is
+  // whole on one side and broken on the other and the tunnel reads as tilted
+  // off-centre. Kept against shown, neighbours scored 0 of 86; two or more
+  // apart, 18 of 52. Redrawn rather than nudged, since nudging (the old
+  // n + 1) is what turned every collision into a neighbour pair.
+  let m, n;
+  for (let tries = 0; ; tries++) {
+    m = Math.max(1, Math.round(t + rand(-1.6, 1.6)));
+    n = Math.max(1, Math.round(t + rand(-2.2, 2.2)));
+    if (Math.abs(m - n) >= 2) break;
+    if (tries >= 40) { n = m + 2; break; }
+  }
+  const a = rand(0.55, 1.0), b = rand(0.55, 1.0) * (Math.random() < 0.5 ? -1 : 1);
+  return { m, n, a, b };
+}
+
+// Naming a mode, so a figure worth keeping can be written down and found
+// again. m and n are the whole figure's shape; a and b only lean it one way
+// or the other. What the two numbers share is what the figure repeats: it is
+// unchanged by a turn of 2pi/gcd(m,n), so m:n reduced to lowest terms is how
+// many times it goes round before it closes — the same ratio that makes an
+// interval consonant or not.
+const gcd = (x, y) => (y ? gcd(y, x % y) : x);
+const INTERVALS = {
+  '1:2': 'octave', '2:3': 'fifth', '3:4': 'fourth', '4:5': 'major third',
+  '5:6': 'minor third', '3:5': 'major sixth', '5:8': 'minor sixth',
+  '1:3': 'twelfth', '1:4': 'two octaves', '2:5': 'major tenth',
+  '4:7': 'harmonic seventh', '5:7': 'septimal tritone', '8:9': 'whole tone',
+  '6:7': 'septimal minor third', '7:8': 'septimal whole tone',
+};
+function describeMode(md) {
+  const lo = Math.min(md.m, md.n), hi = Math.max(md.m, md.n), g = gcd(hi, lo);
+  const p = lo / g, q = hi / g;
+  const ratio = `${p}:${q}`;
+  return {
+    ratio,
+    interval: INTERVALS[ratio] || '',
+    // The sand only sees |s|. When the reduced ratio is odd:odd a half turn
+    // of each segment flips s's sign and leaves the nodes where they were, so
+    // the figure has twice the symmetry the gcd alone gives it.
+    fold: (p % 2 && q % 2) ? 2 * g : g,
+    // Tenney height: log2 of the reduced ratio's product. The lower, the
+    // more consonant the interval — and the more symmetric the figure.
+    tenney: Math.log2(p * q),
+    // The two notes the plate plays, and the unplayed fundamental under them.
+    hz: [PLATE_F0 * md.m, PLATE_F0 * md.n],
+    root: PLATE_F0 * g,
+  };
+}
+const modeText = (md) => {
+  const d = describeMode(md);
+  const sgn = (x) => (x < 0 ? '−' : '+') + Math.abs(x).toFixed(2);
+  return `m ${md.m}  n ${md.n}   ${d.ratio}${d.interval ? ' ' + d.interval : ''}   ${d.fold}-fold`
+    + `\na ${sgn(md.a)}  b ${sgn(md.b)}   tenney ${d.tenney.toFixed(2)}`
+    + `\n${d.hz[0]} + ${d.hz[1]} hz   on ${d.root}`;
+};
+
+// Kept modes, for picking out the ones that land. `k` stores the current one.
+const KEPT = 'wall.chladni.kept';
+function keepMode() {
+  let kept = [];
+  try { kept = JSON.parse(localStorage.getItem(KEPT) || '[]'); } catch { /* start fresh */ }
+  const d = describeMode(mode);
+  kept.push({ m: mode.m, n: mode.n, a: +mode.a.toFixed(3), b: +mode.b.toFixed(3),
+              ratio: d.ratio, fold: d.fold, at: new Date().toISOString() });
+  try { localStorage.setItem(KEPT, JSON.stringify(kept)); } catch { /* fine */ }
+  console.log('[chladni] kept', kept[kept.length - 1], `(${kept.length} kept)`);
+  console.table(kept);
+  return kept.length;
+}
+
+// The standing wave on the bore wall, at angle th and normalised depth v.
+// The axial term is a cosine, not a sine: a sine would be zero at both ends
+// of the bore, making the screen's rim and its centre one enormous node each,
+// and the grains would pile into two vague clouds instead of onto lines. A
+// cosine leaves both ends live, as a plate with a free edge is, and puts the
+// nodes where they belong — rings at (k+1/2)/n along the depth, spokes at
+// (k+1/2)pi/m around.
+function plateAt(th, v) {
+  return mode.a * Math.cos(mode.m * th) * Math.cos(Math.PI * mode.n * v)
+       + mode.b * Math.cos(mode.n * th) * Math.cos(Math.PI * mode.m * v);
+}
+
+// The same thing by table lookup, which is what the grain loop actually calls.
+//
+// `plateAt` is four cosines, and the loop needs two more for the grain's
+// screen position: six transcendentals per grain, 120,000 per frame at 20k
+// grains, which measured as essentially the entire cost of the step — the
+// random walk itself is nearly free.
+//
+// The axial pair depends only on v, so they are tabulated per mode. The
+// angular pair and the position need cos/sin of an arbitrary angle, so they
+// share one cosine table read at two offsets. Resolution is 2048 entries over
+// a full turn against spokes about pi/m ~ 0.6 rad wide, so the figure is
+// oversampled by more than two orders of magnitude.
+const TRIG_N = 2048, TRIG_MASK = TRIG_N - 1, TRIG_K = TRIG_N / (Math.PI * 2);
+const cosTab = new Float32Array(TRIG_N);
+for (let i = 0; i < TRIG_N; i++) cosTab[i] = Math.cos(i / TRIG_K);
+// Rounded, not truncated — it halves the error for one add.
+const fcos = (x) => cosTab[((x * TRIG_K + 0.5) | 0) & TRIG_MASK];
+const fsin = (x) => cosTab[(((x * TRIG_K + 0.5) | 0) - (TRIG_N >> 2)) & TRIG_MASK];
+
+const TWO_PI = Math.PI * 2;
+// The axial tables are read with linear interpolation rather than truncation.
+// Their derivative is pi*n, which at the highest mode is about 38, so a
+// truncated lookup was wrong by up to 0.037 — enough to stop the grains
+// resolving below that, and it showed: the figure settled to 0.014 instead of
+// the exact function's 0.010. Interpolating drops the error to ~0.0002.
+const AX_N = 1024;
+const axN = new Float32Array(AX_N + 2), axM = new Float32Array(AX_N + 2);
+function rebuildAxial() {
+  for (let i = 0; i <= AX_N + 1; i++) {
+    const v = i / AX_N;
+    axN[i] = Math.cos(Math.PI * mode.n * v);
+    axM[i] = Math.cos(Math.PI * mode.m * v);
+  }
+}
+
+let sandTh = null, sandV = null, sandBuf = null, sandN = 0;
+// Allocated once at the slider maximum: dragging `sand` used to reallocate up
+// to half a megabyte per input event, and only sandN needs to change.
+const SAND_MAX = 60000;
+
+function allocSand(n) {
+  const old = sandN;
+  if (!sandBuf) {
+    sandTh = new Float32Array(SAND_MAX);
+    sandV = new Float32Array(SAND_MAX);
+    sandBuf = new Float32Array(SAND_MAX * 3);
+  }
+  for (let i = old; i < n; i++) seedGrain(i);
+  sandN = Math.min(n, SAND_MAX);
+}
+function resize(arr, n) {
+  const out = new Float32Array(n);
+  if (arr) out.set(arr.subarray(0, Math.min(arr.length, n)));
+  return out;
+}
+// Grains start spread evenly ON SCREEN, not evenly in depth — uniform in
+// depth would pile almost all of them into the few pixels near the centre.
+function seedGrain(i) {
+  sandTh[i] = Math.random() * Math.PI * 2;
+  const r = Math.sqrt(rand(R_IN * R_IN, R_OUT * R_OUT));
+  sandV[i] = Math.log(R_OUT / r) / R_SPAN;
+}
+
+// How hard the plate is driven, sampled across the bore once per frame rather
+// than evaluated per grain. The excitation depends only on depth, and there
+// are tens of thousands of grains against 192 slots, so this turns three
+// exponentials per grain into one table lookup and is most of the difference
+// between a comfortable frame and a late one.
+const EXC_N = 192;
+const excTable = new Float32Array(EXC_N + 1);
+
+// One step of the plate. `exc(lr)` says how hard the plate is being driven at
+// a given screen radius — that is where the breath gets in.
+function shakeSand(dt, exc) {
+  if (!sandN) return;
+  // The step scales with the SQUARE ROOT of elapsed time, not with time.
+  // This is a random walk, and for a diffusion the variance is what adds
+  // linearly — so a step proportional to dt gave a machine running at 30fps
+  // four times the variance per second of one at 60, meaning the figure
+  // resolved worse on slower hardware, which is exactly backwards. With the
+  // square root the figure settles the same at any frame rate, which also
+  // makes it safe to run this at half rate (see the caller).
+  const step = P.shake * 0.034 * Math.sqrt(Math.min(dt * 60, 4));
+  const lrOut = Math.log(R_OUT);
+  for (let j = 0; j <= EXC_N; j++) excTable[j] = exc(lrOut - (j / EXC_N) * R_SPAN);
+  const ma = mode.a, mb = mode.b, mm = mode.m, mn = mode.n;
+  for (let i = 0; i < sandN; i++) {
+    const th = sandTh[i], v = sandV[i];
+    const fv = v * AX_N, ax = fv | 0, af = fv - ax;
+    const an = axN[ax] + (axN[ax + 1] - axN[ax]) * af;
+    const am = axM[ax] + (axM[ax + 1] - axM[ax]) * af;
+    const s = ma * fcos(mm * th) * an + mb * fcos(mn * th) * am;
+    const drive = excTable[(v * EXC_N) | 0];
+    // Two separate motions, and they must NOT be multiplied together.
+    //
+    // The first is the sorting, proportional to |s|: a grain on a node barely
+    // moves and stays, one anywhere else is thrown until it finds a node.
+    // This runs all the time. Gating it on the tide, as the first version
+    // did, meant a grain was only sorted during the second or so per breath
+    // that a front swept over it — far too little to resolve a figure.
+    //
+    // The second is the kick, which does not depend on |s| at all and happens
+    // only where the tide is. Without it a settled grain has |s| = 0 and can
+    // never be moved again however hard the plate is driven, so the wave
+    // would pass straight over the figure without touching it.
+    //
+    // Multiplied, each term disables the other and nothing works. Added, the
+    // figure stands, the passing front lifts grains off it, and they fall
+    // back as it goes by. At KICK = 0.8 that is a swing of about twelve to
+    // one in mean |s| between settled and disturbed.
+    const k = step * (Math.abs(s) + 0.8 * drive);
+    let nv = v + (Math.random() - 0.5) * 2 * k;
+    let nt = th + (Math.random() - 0.5) * 2 * k;
+    if (nv < 0) nv = -nv; else if (nv > 1) nv = 2 - nv;
+    // Wrap the angle. It used to accumulate without bound, which both loses
+    // angular precision over a long sit and would break the table lookup.
+    if (nt < 0) nt += TWO_PI; else if (nt >= TWO_PI) nt -= TWO_PI;
+    sandV[i] = nv;
+    sandTh[i] = nt;
+    // Position and brightness for drawing: a grain in flight is dimmer than
+    // one that has found its node, which is what makes the figure read.
+    // Interleaved x, y, brightness — one contiguous write and one upload.
+    const r = R_OUT * Math.exp(-nv * R_SPAN);
+    const o = i * 3;
+    sandBuf[o] = fcos(nt) * r;
+    sandBuf[o + 1] = fsin(nt) * r;
+    // Then scaled by the reply, wherever its reveal has reached.
+    sandBuf[o + 2] = (1.0 - 0.75 * Math.min(1, (Math.abs(s) + 0.8 * drive) * 2.2))
+                   * revTable[(nv * REV_N) | 0];
+  }
+}
+
+// --- the reply ------------------------------------------------------------------
+//
+// The tide calls and the plate answers. Once a breath's froth has passed, a
+// reveal runs through the sand from near to far: the figure lights where the
+// reveal front is, stays lit a little behind it, and sinks back to a dim floor
+// once it has gone by. So the drawing pulses once per breath, always receding
+// into the bore — away from you when the tide came in toward you, after it
+// when the tide went in itself.
+//
+// It moves at a constant rate in v, which is log depth, the same measure the
+// tide fronts travel in, so it reads as the same kind of motion down the same
+// tunnel. `reply` sets how deep the pulse is: 0 is the figure always fully
+// lit, as before, and 1 is a figure seen only while the reveal is on it.
+
+let replies = [], repliedTo = 0;
+const REV_N = 192;
+const revTable = new Float32Array(REV_N + 1).fill(1);
+
+function launchReply(c, now) {
+  repliedTo = c.index;
+  // Half a breath to cross the bore, so each answer is done before the next
+  // call arrives, but never so fast it flickers or so slow it stalls.
+  const dur = Math.min(Math.max(c.dur * 0.5, 1.2), 9);
+  replies.push({ start: now, dur, amp: Math.min(c.amp, 1.15) });
+  if (replies.length > 4) replies.shift();
+  emit('reply', { i: c.index, dur: +dur.toFixed(2) });
+}
+
+// The reveal at each depth slot, as a brightness multiplier for the grains.
+function updateReveal(now) {
+  const depth = P.reply, floor = 1 - depth;
+  replies = replies.filter((r) => (now - r.start) < r.dur + 6);
+  for (let j = 0; j <= REV_N; j++) {
+    const v = j / REV_N;
+    let lit = 0, crest = 0;
+    for (const r of replies) {
+      const u = (now - r.start) / r.dur;
+      // Eased a little on the way in: things going away seem to slow.
+      const uc = Math.min(u, 1);
+      const f = -0.12 + 1.24 * (1 - Math.pow(1 - uc, 1.4));
+      // After it reaches the far end, what it left lit fades out in place.
+      const life = u < 1 ? 1 : Math.exp(-(u - 1) * r.dur / 1.2);
+      const dv = f - v;                      // > 0: already revealed
+      const lead = smooth((dv + 0.03) / 0.06);
+      const trail = Math.exp(-Math.max(dv, 0) / 0.35);
+      const cr = Math.exp(-(dv / 0.05) * (dv / 0.05));
+      lit = Math.max(lit, r.amp * lead * trail * life);
+      crest = Math.max(crest, r.amp * cr * life);
+    }
+    revTable[j] = floor + depth * (Math.min(lit, 1) + 0.6 * crest);
+  }
+}
+
+function step(now, dt) {
+  let t = now - cycleStart;
+  for (let guard = 0; t >= cur.dur; guard++) {
+    // A breath whose froth never quite peaked still gets its answer, late.
+    if (repliedTo !== cur.index) launchReply(cur, now);
+    cycleStart += cur.dur;
+    t -= cur.dur;
+    cur = makeCycle();
+    spawn(cur, cycleStart);
+    emit('tide', { i: cur.index, dur: +cur.dur.toFixed(2), sigh: cur.amp > 1, dir: cur.dir > 0 ? 'in' : 'out' });
+    // Only a SIGH re-tunes the plate. A figure needs several breaths of
+    // shaking to resolve, so re-drawing the mode every breath would mean it
+    // never arrived at one — and an anchor you cannot learn is no anchor.
+    // Sighs already come every eight to twenty breaths, which leaves the
+    // figure standing long enough to be recognised and rare enough that its
+    // changing is an event.
+    if (cur.amp > 1) modeArmed = true;
+    if (guard >= 6) { cycleStart = now; t = 0; break; }
+  }
+  const e = envelopeOf(cur, t);
+
+  let peak = 0, swell = 0, glow = 0;
+  for (const w of waves) {
+    const wt = now - w.start;
+    const env = envelopeOf(w.c, wt).env;
+    w.amp = env;
+    w.prog = progressOf(w.c, wt);
+    w.z = frontZ(w.prog, w.c.dir);
+    const tau = env > w.lag ? 0.4 : 9.0;
+    w.lag += (env - w.lag) * Math.min(1, dt / tau);
+    const a = 0.6 * env + 0.6 * w.lag;
+    const d = w.c.dir * (Math.log(w.z) - Math.log(w.c.peak.z)) / w.c.peak.w;
+    w.pk = Math.exp(-d * d) * a;
+    peak = Math.max(peak, w.pk);
+    const da = d / (d < 0 ? 4.5 : 2.4);
+    w.pkA = Math.exp(-da * da) * a;
+    swell = Math.max(swell, w.pkA);
+    const far = smooth((w.z - 6) / 44);
+    glow = Math.max(glow, a * far * (0.30 + 0.70 * Math.min(w.pk, 1)));
+  }
+  waves = waves.filter((w) => (now - w.start) < w.c.dur || w.lag > 0.004);
+
+  // Re-tune the plate at the height of the frothing, under cover of the
+  // scatter, once per breath.
+  if (modeArmed && peak > 0.75) { mode = newMode(); rebuildAxial(); modeArmed = false; }
+  // The froth: the moment each breath throws the sand hardest. Hysteresis so
+  // one peak is one event, however long it lingers near the threshold.
+  if (!frothing && peak > 0.75) { frothing = true; emit('froth', { i: cur.index }); }
+  else if (frothing && peak < 0.5) {
+    frothing = false;
+    // The call has peaked and passed: the plate answers.
+    if (repliedTo !== cur.index) launchReply(cur, now);
+  }
+  updateReveal(now);
+
+  // How hard the plate is driven at each screen radius: a bell around every
+  // live front, strongest at its peak.
+  const fronts = waves.map((w) => ({
+    lr: Math.log(P.bore) - Math.log(w.z),
+    amp: Math.min(1, (0.6 * w.amp + 0.6 * w.lag)) * (0.25 + 0.75 * Math.min(w.pk, 1)),
+  }));
+  const exc = (lr) => {
+    let v = 0;
+    for (const f of fronts) { const d = (lr - f.lr) / 0.30; const g = f.amp * Math.exp(-d * d); if (g > v) v = g; }
+    return v;
+  };
+  // The grains advance every other frame, with the skipped time handed on.
+  // Because the step now scales with sqrt(dt), one step of k*sqrt(2) is the
+  // same random walk as two steps of k — so this halves the cost of the most
+  // expensive thing on the main thread and changes nothing you can see.
+  sandDue += dt;
+  if (++sandTick & 1) { shakeSand(sandDue, exc); sandDue = 0; }
+
+  e.peak = peak;
+  e.swell = swell;
+  e.glow = glow;
+  return e;
+}
+
+// --- audio ----------------------------------------------------------------------
+
+let ac = null, breathGain = null, breathFilter = null, breathPan = null, droneGain = null, master = null;
+
+function pinkBuffer(ctx, seconds) {
+  const n = Math.floor(seconds * ctx.sampleRate);
+  const buf = ctx.createBuffer(2, n, ctx.sampleRate);
+  for (let ch = 0; ch < 2; ch++) {
+    const d = buf.getChannelData(ch);
+    let b0 = 0, b1 = 0, b2 = 0, b3 = 0, b4 = 0, b5 = 0, b6 = 0;
+    for (let i = 0; i < n; i++) {
+      const w = Math.random() * 2 - 1;
+      b0 = 0.99886 * b0 + w * 0.0555179;
+      b1 = 0.99332 * b1 + w * 0.0750759;
+      b2 = 0.96900 * b2 + w * 0.1538520;
+      b3 = 0.86650 * b3 + w * 0.3104856;
+      b4 = 0.55000 * b4 + w * 0.5329522;
+      b5 = -0.7616 * b5 - w * 0.0168980;
+      d[i] = (b0 + b1 + b2 + b3 + b4 + b5 + b6 + w * 0.5362) * 0.11;
+      b6 = w * 0.115926;
+    }
+  }
+  return buf;
+}
+
+function startAudio() {
+  if (ac) return;
+  ac = new (window.AudioContext || window.webkitAudioContext)();
+  master = ac.createGain();
+  master.gain.value = P.volume;
+  master.connect(ac.destination);
+
+  const src = ac.createBufferSource();
+  src.buffer = pinkBuffer(ac, 12);
+  src.loop = true;
+  breathFilter = ac.createBiquadFilter();
+  breathFilter.type = 'lowpass';
+  breathFilter.Q.value = 0.5;
+  breathFilter.frequency.value = 200;
+  breathGain = ac.createGain();
+  breathGain.gain.value = 0;
+  breathPan = ac.createStereoPanner();
+  breathPan.pan.value = 0;
+  src.connect(breathFilter).connect(breathGain).connect(breathPan).connect(master);
+  src.start();
+
+  // The plate's own note. A Chladni figure is what a frequency LOOKS like, so
+  // the tone the sand is standing in is audible under the breath, and it
+  // changes pitch when the mode changes.
+  droneGain = ac.createGain();
+  droneGain.gain.value = P.drone ? 0.06 : 0;
+  const dLow = ac.createBiquadFilter();
+  dLow.type = 'lowpass';
+  dLow.frequency.value = 240;
+  dLow.connect(droneGain).connect(master);
+  for (const [type, freq, g] of [['sine', 55, 1], ['sine', 55.5, 0.8], ['triangle', 82.4, 0.25]]) {
+    const o = ac.createOscillator();
+    o.type = type; o.frequency.value = freq;
+    const og = ac.createGain(); og.gain.value = g;
+    o.connect(og).connect(dLow);
+    o.start();
+  }
+  plateGain = ac.createGain();
+  plateGain.gain.value = 0;
+  plateGain.connect(master);
+  plateVoices = [0, 1].map(() => {
+    const osc = ac.createOscillator();
+    osc.type = 'sine';
+    osc.frequency.value = PLATE_F0 * 2;
+    const g = ac.createGain();
+    g.gain.value = 0;
+    osc.connect(g).connect(plateGain);
+    osc.start();
+    return { osc, g };
+  });
+
+  document.getElementById('word').classList.remove('on');
+}
+// The plate plays its mode as two notes: m and n as harmonics of one
+// fundamental. The figure's symmetry is gcd(m,n), and that is exactly the
+// pitch the ear fills in under two harmonics — a (4,6) sounds like 220 and
+// 330 standing on a 110 that is not played. The ratio is exact, so the
+// interval heard is the interval drawn. The fundamental is A1, so every mode
+// is a harmonic of the drone's A and nothing played against it is out of tune.
+const PLATE_F0 = 55;
+let plateVoices = null, plateGain = null;
+
+function updateAudio(env, swell, nearness) {
+  if (!ac) return;
+  const t = ac.currentTime;
+  const e = Math.min(Math.max(swell, 0.25 * env), 1.15);
+  const tau = Math.min(0.30, Math.max(0.008, P.period * 0.027));
+  const bright = Math.pow(9, Math.min(e, 1)) * (0.45 + 0.55 * nearness);
+  breathFilter.frequency.setTargetAtTime(150 * bright, t, tau * 1.17);
+  breathGain.gain.setTargetAtTime(P.audio ? 0.02 + 0.98 * Math.pow(e, 0.85) : 0, t, tau);
+  // The mode's two notes. Quiet, and only while the plate is actually
+  // ringing. Each note is weighted by its own term's amplitude, a for m and
+  // b for n, and turned down as it climbs: equal sine amplitudes sound much
+  // louder at 600 Hz than at 60, and the top modes would otherwise shout.
+  if (plateVoices) {
+    const notes = [[mode.m, Math.abs(mode.a)], [mode.n, Math.abs(mode.b)]];
+    const wSum = notes[0][1] + notes[1][1];
+    notes.forEach(([k, w], i) => {
+      const f = PLATE_F0 * k;
+      plateVoices[i].osc.frequency.setTargetAtTime(f, t, 0.5);
+      plateVoices[i].g.gain.setTargetAtTime((w / wSum) * Math.min(1, Math.sqrt(220 / f)), t, 0.5);
+    });
+    plateGain.gain.setTargetAtTime(P.audio ? 0.07 * Math.min(1, e) : 0, t, tau * 2);
+  }
+}
+
+// --- the tunnel shader ------------------------------------------------------------
+
+const VS = `
+attribute vec2 aPos;
+void main() { gl_Position = vec4(aPos, 0.0, 1.0); }
+`;
+
+const FS = `
+precision highp float;
+uniform vec2 uRes;
+uniform float uTime;
+uniform float uContrast;
+uniform float uOctaves;
+uniform float uTrail;
+uniform float uFlowK;
+uniform float uBore;      // tunnel radius; a pixel r from centre sits at depth uBore/r
+uniform float uRing;      // radius of the circle the noise is sampled on: the grain around the bore
+uniform float uGlow;      // how much light is sitting at the vanishing point
+uniform vec2 uSpinCS;     // cos/sin of the bore's rotation, accumulated on the CPU
+uniform float uDrift;     // turbulence drift, likewise accumulated rather than rate x time
+uniform float uLzf[3];    // LOG of each ring's depth, pre-logged on the CPU
+uniform float uAmp[3];
+uniform float uLag[3];
+uniform float uLzp[3];    // LOG of each peak's depth
+uniform float uPw[3];     // each peak's half-width, in log depth
+uniform float uSd[3];
+uniform float uDir[3];    // +1 receding, -1 approaching
+
+const float NSZ = 2.2;    // noise cycles per log unit of depth
+
+// 3D hash and gradient noise. Three dimensions rather than two because the
+// texture has to close on itself around the bore: the angle is a circle
+// through the field, and a circle needs a plane of its own plus depth.
+vec3 hash3(vec3 p) {
+  p = fract(p * vec3(0.1031, 0.1030, 0.0973));
+  p += dot(p, p.yxz + 33.33);
+  return -1.0 + 2.0 * fract((p.xxy + p.yzz) * p.zyx);
+}
+float gnoise(vec3 p) {
+  vec3 i = floor(p), f = fract(p);
+  vec3 u = f * f * (3.0 - 2.0 * f);
+  return mix(mix(mix(dot(hash3(i + vec3(0.0, 0.0, 0.0)), f - vec3(0.0, 0.0, 0.0)),
+                     dot(hash3(i + vec3(1.0, 0.0, 0.0)), f - vec3(1.0, 0.0, 0.0)), u.x),
+                 mix(dot(hash3(i + vec3(0.0, 1.0, 0.0)), f - vec3(0.0, 1.0, 0.0)),
+                     dot(hash3(i + vec3(1.0, 1.0, 0.0)), f - vec3(1.0, 1.0, 0.0)), u.x), u.y),
+             mix(mix(dot(hash3(i + vec3(0.0, 0.0, 1.0)), f - vec3(0.0, 0.0, 1.0)),
+                     dot(hash3(i + vec3(1.0, 0.0, 1.0)), f - vec3(1.0, 0.0, 1.0)), u.x),
+                 mix(dot(hash3(i + vec3(0.0, 1.0, 1.0)), f - vec3(0.0, 1.0, 1.0)),
+                     dot(hash3(i + vec3(1.0, 1.0, 1.0)), f - vec3(1.0, 1.0, 1.0)), u.x), u.y), u.z);
+}
+float fbm(vec3 p, float oct, float det) {
+  float v = 0.0, a = 0.5, norm = 0.0;
+  for (int i = 0; i < 8; i++) {
+    float fi = float(i);
+    if (fi >= oct) break;
+    float w = clamp(oct - fi, 0.0, 1.0);
+    float fine = fi < 2.0 ? 1.0 : mix(0.3, 1.0, det);
+    v += a * w * fine * gnoise(p);
+    norm += a * w;
+    p = p * 2.02 + 7.3;
+    a *= 0.5;
+  }
+  return v / max(norm, 1e-4);
+}
+vec3 pal(float t) {
+  vec3 deep  = vec3(0.02, 0.05, 0.09);
+  vec3 slate = vec3(0.16, 0.30, 0.40);
+  vec3 foam  = vec3(0.78, 0.86, 0.90);
+  return t < 0.5 ? mix(deep, slate, t * 2.0) : mix(slate, foam, (t - 0.5) * 2.0);
+}
+
+// One breath's ring, evaluated at a point on the bore wall: ring is that
+// point's position on the sampling circle, L the log of its depth. Returns
+// colour in .rgb and, in .a, how thoroughly this ring has WASHED this point.
+vec4 wave(vec3 ring, float L, float oct, float lzf, float amp, float lag,
+          float lzp, float pw, float sd, float dir) {
+  // Bail before doing ANY noise, for pixels this ring cannot reach.
+  //
+  // The ragged front displaces the true front by at most 0.055*(1 + 0.5) =
+  // 0.0825 log units, so the nominal distance is enough to decide. Ahead of
+  // the front behind is exactly 0, and core sits inside the behind*trail
+  // product, so the only surviving term is froth. Bounding it at maximum
+  // contrast and a sigh's amplitude, it falls below half an 8-bit level past
+  // |dl| ~ 0.19; add the edge slop and round up to 0.30.
+  //
+  // This matters because for an approaching ring early in its breath almost
+  // the whole screen is ahead of the front, and the old code evaluated the
+  // full 25-octave path across all of it to produce nothing.
+  float dl0 = (L - lzf) * dir;
+  if (dl0 > 0.30) return vec4(0.0);   // wash is exactly 0 here too, so vec4(0) is right
+
+  float a = 0.6 * amp + 0.6 * lag;
+
+  // The front, ragged around the ring. The wobble is in log depth, so it
+  // stays proportionally the same however far down the bore it is.
+  float edgeN = gnoise(ring * 0.45 + vec3(sd, sd * 0.3, lzf * 0.9));
+  float lf = lzf + 0.055 * (edgeN + 0.5 * gnoise(ring * 1.1 + vec3(sd, 2.3, lzf * 1.9)));
+  // Measured along the direction of travel, so dl < 0 is always behind the
+  // front — nearer for a receding ring, further for an approaching one.
+  float dl = (L - lf) * dir;
+  float behind = 1.0 - smoothstep(-0.02, 0.02, dl);
+  // The journey is about 5.3 log units end to end, so covering that fraction
+  // of it means multiplying by a bit over four.
+  float trail = exp(min(dl, 0.0) / (uTrail * 4.3));
+
+  // The peak: how near THIS part of the ring is to the peak depth. Measured
+  // on the local ragged front, so the tongues running ahead reach it first —
+  // the whole ring froths at once, but not dead-uniformly.
+  float dp = (lf - lzp) / pw;
+  float peak = exp(-dp * dp);
+  float det = exp(-(dl * dl) / (0.5 * 0.5)) * (0.35 + 0.65 * peak);
+
+  // Structure: anchored to the wave, rolling at half its speed.
+  // The warp runs at two octaves rather than all of them. A domain warp is a
+  // position offset fed into a full-detail field; fine structure in the offset
+  // does not create fine structure in the result, it just jitters the lookup,
+  // and the outer fbm already supplies that. This is three of the five fbm
+  // calls, so capping them is the cheapest large saving available.
+  vec3 p = ring + vec3(0.0, 0.0, dl * NSZ + 0.5 * lf * dir * NSZ) + vec3(sd, sd * 0.37, 0.0);
+  float octW = min(oct, 2.0);
+  vec3 q = vec3(fbm(p, octW, det), fbm(p + 5.2, octW, det), fbm(p + 9.1, octW, det));
+  float v = fbm(p + 1.7 * q, oct, det);
+
+  // Turbulence: finer, rushing ahead of the front.
+  vec3 p2 = ring * 2.4 + vec3(sd * 1.7, 1.3, (L * dir - lf * dir * 2.4) * NSZ * 2.2 - uDrift);
+  float f = fbm(p2 + 1.2 * q, min(oct, 5.0), det);
+
+  float body = (0.5 + 0.9 * v) * (0.6 + 0.8 * (0.5 + 0.7 * f));
+  float depthV = pow(clamp(body, 0.0, 1.0), 1.6);
+  // The froth: a faint seam along the edge everywhere, full around it at the
+  // peak; and the water just behind the edge lifts with it.
+  float froth = exp(-(dl * dl) / (0.06 * 0.06)) * (0.18 + 0.82 * peak) * (0.5 + 0.8 * max(f, 0.0));
+  float core = peak * exp(-(dl * dl) / (0.14 * 0.14)) * (0.55 + 0.9 * max(f, 0.0));
+
+  float lum = behind * trail * (0.04 + 0.62 * depthV * (1.0 + 0.3 * peak) + 0.25 * core * (0.5 + depthV))
+            + froth * (0.35 + 0.45 * peak);
+  lum *= a;
+  float t = clamp(lum * uContrast, 0.0, 1.0);
+  vec3 col = pal(t) * sqrt(t);
+  // The peak runs warm and pale: the one moment the colour lifts.
+  float warm = core * min(a, 1.0) * (0.5 + 0.5 * max(f, 0.0));
+  col = mix(col, vec3(1.0, 0.90, 0.72) * t, clamp(warm * 0.8, 0.0, 1.0));
+
+  float wash = smoothstep(0.0, 0.45, -dl) * clamp(a * 2.0, 0.0, 1.0);
+  return vec4(col, wash);
+}
+
+void main() {
+  vec2 uv = (gl_FragCoord.xy - 0.5 * uRes) / uRes.y;
+  float r = length(uv);
+  vec3 acc = vec3(0.0);
+
+  // The whole substitution: on the plane, depth came from how far below the
+  // centre LINE a pixel sat; here, from how far out from the centre POINT.
+  if (r > 0.004 && uContrast > 0.001) {
+    float Z = min(uBore / r, 600.0);
+    float L = log(Z);
+
+    // The angle around the bore, as a position on a circle through the noise
+    // field — no wrap, no seam. Turning the circle slowly turns the tunnel.
+    // Done without atan/cos/sin: rotating the unit vector uv/r by the spin is
+    // the same thing, since cos(atan2(y,x) + s) = (x/r)cos s - (y/r)sin s.
+    // Algebraically exact, and it drops three transcendentals per pixel.
+    vec2 n = uv / r;
+    vec3 ring = vec3(n.x * uSpinCS.x - n.y * uSpinCS.y,
+                     n.x * uSpinCS.y + n.y * uSpinCS.x, 0.0) * uRing;
+
+    // Level of detail. One pixel covers more and more wall as the bore
+    // recedes — in the angle and in log depth alike, both as 1/r — so cut
+    // octaves until the finest one kept is still under half a cycle per pixel.
+    float cpp = max(uRing, NSZ) / (r * uRes.y);
+    float oct = clamp(log2(0.5 / max(cpp, 1e-6)), 1.0, uOctaves);
+
+    // Newest ring first (the array is oldest-first, so count down). Each one
+    // lays down its own light, then takes the older ones off everything it
+    // has already washed over.
+    float keep = 1.0;
+    for (int i = 2; i >= 0; i--) {
+      float a = 0.6 * uAmp[i] + 0.6 * uLag[i];
+      if (a < 0.003) continue;
+      // keep only ever multiplies an older wave's colour, and it only ever
+      // decreases — so once it is this small the remaining waves are already
+      // mathematically invisible and evaluating them is pure waste. Across the
+      // lit trail of the newest ring the wash drives it straight to zero, so
+      // this removes most of the second and third waves for nothing.
+      if (keep < 0.002) break;
+      vec4 c = wave(ring, L, oct, uLzf[i], uAmp[i], uLag[i], uLzp[i], uPw[i], uSd[i], uDir[i]);
+      acc = 1.0 - (1.0 - acc) * (1.0 - c.rgb * keep);
+      keep *= 1.0 - c.a;
+    }
+    // Air between you and the far wall.
+    acc *= mix(1.0, 0.55, smoothstep(10.0, 150.0, Z));
+  }
+
+  // The vanishing point: what is left of a ring that has gone all the way in.
+  float halo = exp(-dot(uv, uv) / (0.055 * 0.055));
+  acc += vec3(0.62, 0.72, 0.80) * uGlow * halo * 0.6;
+
+  vec3 col = pow(acc, vec3(1.0 / 1.1));
+  col += (hash3(vec3(gl_FragCoord.xy, uTime)).x) / 255.0;
+  col += vec3(0.039, 0.039, 0.047);
+  gl_FragColor = vec4(col, 1.0);
+}
+`;
+
+// --- the sand shader --------------------------------------------------------------
+
+const VS_SAND = `
+attribute vec2 aP;
+attribute float aB;
+uniform float uAspect;
+uniform float uSize;
+varying float vB;
+void main() {
+  vB = aB;
+  gl_Position = vec4(aP.x / (0.5 * uAspect), aP.y / 0.5, 0.0, 1.0);
+  gl_PointSize = uSize;
+}
+`;
+
+const FS_SAND = `
+precision mediump float;
+varying float vB;
+uniform vec3 uCol;
+void main() { gl_FragColor = vec4(uCol * vB, 1.0); }
+`;
+
+const canvas = document.getElementById('gl');
+// WebGL2 where it exists, WebGL1 where it does not. The shaders are GLSL ES
+// 1.00 and compile unchanged under either, so this costs nothing visually. It
+// is here for the GPU timer queries that make the frame budget legible, and
+// it leaves the door open to moving the grain work onto the GPU later.
+const GLA = { antialias: false, alpha: false, powerPreference: 'high-performance' };
+const gl = canvas.getContext('webgl2', GLA) || canvas.getContext('webgl', GLA);
+const isGL2 = !!gl && typeof WebGL2RenderingContext !== 'undefined' && gl instanceof WebGL2RenderingContext;
+if (!gl) document.getElementById('word').textContent = 'webgl unavailable';
+
+// --- measurement ------------------------------------------------------------
+// Nothing in this app measures itself, and an optimisation you cannot attribute
+// is a guess. `?perf` turns on a readout of what a frame actually costs: wall
+// time from the rAF delta, how many frames missed the vsync budget, and — where
+// the driver exposes it — real GPU time, which is the only number that says
+// whether the shader or the main thread is the problem.
+//
+// Note what rAF deltas can and cannot tell you. Under vsync they quantise to
+// the refresh interval, so a machine with headroom and one exactly saturated
+// look identical; you can only ever see a DEFICIT. That is why the quality
+// ladder below probes upward rather than trying to read headroom off a clock.
+const PERF = {
+  on: /[?&]perf\b/.test(location.search),
+  frames: 0, missed: 0, emaFrame: 0, emaGpu: 0,
+  ext: null, cur: null, pool: [], inFlight: [],
+};
+if (gl && isGL2) PERF.ext = gl.getExtension('EXT_disjoint_timer_query_webgl2');
+
+function perfFrame(dtMs) {
+  PERF.frames++;
+  if (dtMs > 20) PERF.missed++;          // 16.7ms budget, with room for jitter
+  PERF.emaFrame = PERF.emaFrame ? PERF.emaFrame * 0.9 + dtMs * 0.1 : dtMs;
+}
+function perfGpuBegin() {
+  if (!PERF.on || !PERF.ext || PERF.cur) return;
+  PERF.cur = PERF.pool.pop() || gl.createQuery();
+  gl.beginQuery(PERF.ext.TIME_ELAPSED_EXT, PERF.cur);
+}
+function perfGpuEnd() {
+  if (!PERF.cur) return;
+  gl.endQuery(PERF.ext.TIME_ELAPSED_EXT);
+  PERF.inFlight.push(PERF.cur);
+  PERF.cur = null;
+  // Results arrive some frames later, so harvest whatever is ready. A disjoint
+  // means the GPU was interrupted and the timing is meaningless — drop it.
+  while (PERF.inFlight.length) {
+    const q = PERF.inFlight[0];
+    if (!gl.getQueryParameter(q, gl.QUERY_RESULT_AVAILABLE)) break;
+    if (!gl.getParameter(PERF.ext.GPU_DISJOINT_EXT)) {
+      const ms = gl.getQueryParameter(q, gl.QUERY_RESULT) / 1e6;
+      PERF.emaGpu = PERF.emaGpu ? PERF.emaGpu * 0.9 + ms * 0.1 : ms;
+    }
+    PERF.inFlight.shift();
+    PERF.pool.push(q);
+  }
+}
+function perfText() {
+  if (!PERF.on) return '';
+  const pct = PERF.frames ? Math.round(100 * PERF.missed / PERF.frames) : 0;
+  return ` · ${PERF.emaFrame.toFixed(1)}ms frame`
+       + (PERF.emaGpu ? ` · ${PERF.emaGpu.toFixed(2)}ms gpu` : '')
+       + ` · ${pct}% missed`;
+}
+
+function compile(type, src) {
+  const s = gl.createShader(type);
+  gl.shaderSource(s, src);
+  gl.compileShader(s);
+  if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s));
+  return s;
+}
+function link(vs, fs) {
+  const p = gl.createProgram();
+  gl.attachShader(p, compile(gl.VERTEX_SHADER, vs));
+  gl.attachShader(p, compile(gl.FRAGMENT_SHADER, fs));
+  gl.linkProgram(p);
+  if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p));
+  return p;
+}
+
+const prog = link(VS, FS);
+const progSand = link(VS_SAND, FS_SAND);
+
+const buf = gl.createBuffer();
+gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+
+const bufSand = gl.createBuffer();
+
+const U = {};
+gl.useProgram(prog);
+for (const n of ['uRes', 'uTime', 'uContrast', 'uOctaves', 'uTrail', 'uFlowK', 'uBore', 'uRing',
+                 'uGlow', 'uSpinCS', 'uDrift', 'uLzf', 'uAmp', 'uLag', 'uLzp', 'uPw', 'uSd', 'uDir']) {
+  U[n] = gl.getUniformLocation(prog, n);
+}
+const A_POS = gl.getAttribLocation(prog, 'aPos');
+const US = {};
+gl.useProgram(progSand);
+for (const n of ['uAspect', 'uSize', 'uCol']) US[n] = gl.getUniformLocation(progSand, n);
+const A_P = gl.getAttribLocation(progSand, 'aP');
+const A_B = gl.getAttribLocation(progSand, 'aB');
+
+function resizeCanvas() {
+  const dpr = Math.min(window.devicePixelRatio || 1, 1.0);
+  const w = Math.floor(innerWidth * dpr), h = Math.floor(innerHeight * dpr);
+  if (canvas.width !== w || canvas.height !== h) {
+    canvas.width = w; canvas.height = h;
+    gl.viewport(0, 0, w, h);
+  }
+}
+resizeCanvas();
+allocSand(P.sand);
+gl.bindBuffer(gl.ARRAY_BUFFER, bufSand);
+gl.bufferData(gl.ARRAY_BUFFER, SAND_MAX * 3 * 4, gl.DYNAMIC_DRAW);
+rebuildAxial();
+
+// --- loop -------------------------------------------------------------------------
+
+const infoEl = document.getElementById('info');
+if (PERF.on) infoEl.classList.add('on');
+const toneEl = document.getElementById('tone-label');
+const TONE_ON = 'wall.chladni.toneLabel';
+try { if (localStorage.getItem(TONE_ON) === '1') toneEl.classList.add('on'); } catch { /* off */ }
+let shownMode = null, keptNote = '';
+let last = performance.now() / 1000;
+cycleStart = last;
+spawn(cur, cycleStart);
+
+const arr = { lzf: new Float32Array(3), amp: new Float32Array(3), lag: new Float32Array(3),
+              lzp: new Float32Array(3), pw: new Float32Array(3), sd: new Float32Array(3),
+              dir: new Float32Array(3) };
+
+// The bore rotation and turbulence drift, accumulated here rather than
+// computed in the shader as rate x absolute time. The old form made a change
+// of `flow` teleport the phase by rate x elapsed x delta — measured at 18/255
+// after ten minutes, against 0 now — which read as stutter and got worse the
+// longer the page had been open. Accumulating means flow sets the rate only.
+let spin = 0, drift = 0;
+
+function frame() {
+  requestAnimationFrame(frame);
+  const now = performance.now() / 1000;
+  const dt = Math.min(now - last, 0.1);
+  last = now;
+  resizeCanvas();
+
+  perfFrame(dt * 1000);
+  const e = step(now, dt);
+  let nearness = 0;
+  for (const w of waves) if (w.pkA >= e.swell - 1e-6) nearness = 1 - Math.log(w.z / ZNEAR) / ZSPAN;
+  updateAudio(e.env, e.swell, Math.min(Math.max(nearness, 0), 1));
+
+  spin = (spin + 0.06 * P.flow * dt) % (Math.PI * 2);
+  drift += 0.15 * P.flow * dt;
+  if (drift > 2048 && waves.every((w) => 0.6 * w.amp + 0.6 * w.lag < 0.003)) drift = 0;
+
+  for (let i = 0; i < 3; i++) {
+    const w = waves[i];
+    arr.lzf[i] = w ? Math.log(Math.max(w.z, 1e-3)) : 0;
+    arr.amp[i] = w ? w.amp : 0;
+    arr.lag[i] = w ? w.lag : 0;
+    arr.lzp[i] = w ? Math.log(w.c.peak.z) : 0;
+    arr.pw[i] = w ? w.c.peak.w : 1;
+    arr.sd[i] = w ? w.c.seed : 0;
+    arr.dir[i] = w ? w.c.dir : 1;
+  }
+
+  // The bore first, opaque.
+  gl.disable(gl.BLEND);
+  gl.useProgram(prog);
+  gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+  gl.enableVertexAttribArray(A_POS);
+  gl.vertexAttribPointer(A_POS, 2, gl.FLOAT, false, 0, 0);
+  gl.uniform2f(U.uRes, canvas.width, canvas.height);
+  gl.uniform1f(U.uTime, now % 1000);
+  gl.uniform1f(U.uContrast, P.contrast);
+  gl.uniform1f(U.uOctaves, P.octaves);
+  gl.uniform1f(U.uTrail, P.trail);
+  gl.uniform1f(U.uFlowK, P.flow);
+  gl.uniform1f(U.uBore, P.bore);
+  gl.uniform1f(U.uRing, P.ring);
+  gl.uniform1f(U.uGlow, e.glow);
+  gl.uniform2f(U.uSpinCS, Math.cos(spin), Math.sin(spin));
+  gl.uniform1f(U.uDrift, drift);
+  gl.uniform1fv(U.uLzf, arr.lzf);
+  gl.uniform1fv(U.uAmp, arr.amp);
+  gl.uniform1fv(U.uLag, arr.lag);
+  gl.uniform1fv(U.uLzp, arr.lzp);
+  gl.uniform1fv(U.uPw, arr.pw);
+  gl.uniform1fv(U.uSd, arr.sd);
+  gl.uniform1fv(U.uDir, arr.dir);
+  perfGpuBegin();
+  gl.drawArrays(gl.TRIANGLES, 0, 3);
+
+  // Then the sand over it, added rather than covering — grains are light on
+  // the wall, not paint.
+  if (sandN) {
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.ONE, gl.ONE);
+    gl.useProgram(progSand);
+    gl.bindBuffer(gl.ARRAY_BUFFER, bufSand);
+    gl.bufferSubData(gl.ARRAY_BUFFER, 0, sandBuf.subarray(0, sandN * 3));
+    gl.enableVertexAttribArray(A_P);
+    gl.vertexAttribPointer(A_P, 2, gl.FLOAT, false, 12, 0);
+    gl.enableVertexAttribArray(A_B);
+    gl.vertexAttribPointer(A_B, 1, gl.FLOAT, false, 12, 8);
+    gl.uniform1f(US.uAspect, canvas.width / canvas.height);
+    gl.uniform1f(US.uSize, 1.0);
+    gl.uniform3f(US.uCol, 0.30, 0.31, 0.29);
+    gl.drawArrays(gl.POINTS, 0, sandN);
+    gl.disable(gl.BLEND);
+  }
+  perfGpuEnd();
+
+  if (mode !== shownMode) {
+    shownMode = mode;
+    toneEl.textContent = modeText(mode) + (keptNote ? `\n${keptNote}` : '');
+    console.log('[chladni] mode', modeText(mode).replace(/\s+/g, ' '));
+    const d = describeMode(mode);
+    emit('retune', { m: mode.m, n: mode.n, a: +mode.a.toFixed(3), b: +mode.b.toFixed(3), ratio: d.ratio, fold: d.fold });
+  }
+
+  if (infoEl.classList.contains('on')) {
+    const w = waves[waves.length - 1];
+    infoEl.textContent = `cycle ${cur.index} ${cur.dir > 0 ? 'in' : 'out'} · ${e.phase} · ${cur.dur.toFixed(1)}s`
+      + ` · at ${(w ? w.z : 0).toFixed(1)} · peak ${cur.peak.z.toFixed(1)} · ${e.peak.toFixed(2)}`
+      + ` · mode ${mode.m}/${mode.n} · ${sandN} grains` + (cur.amp > 1 ? ' · sigh' : '')
+      + perfText();
+  }
+}
+requestAnimationFrame(frame);
+
+// --- controls -------------------------------------------------------------------
+
+const sliders = ['period', 'jitter', 'contrast', 'trail', 'octaves', 'wander', 'peak', 'bore', 'ring',
+                 'sand', 'shake', 'tone', 'reply', 'flow', 'volume'];
+const PERIOD = { min: 1 / 32, max: 24 };
+const toEl = { period: (v) => Math.log2(v) };
+const fromEl = { period: (v) => Math.pow(2, v) };
+const fmt = {
+  period: (v) => (v < 1 ? (1 / v).toFixed(v < 0.2 ? 0 : 1) + 'hz' : v.toFixed(1) + 's'),
+  jitter: (v) => Math.round(v * 100) + '%',
+  octaves: (v) => v.toFixed(2),
+  ring: (v) => v.toFixed(2),
+  sand: (v) => (v >= 1000 ? (v / 1000) + 'k' : String(v)),
+  tone: (v) => v.toFixed(1),
+};
+function paint() {
+  for (const k of sliders) {
+    const el = document.getElementById(k);
+    el.value = (toEl[k] || ((v) => v))(P[k]);
+    document.getElementById(k + 'V').textContent = (fmt[k] || ((v) => v.toFixed(2)))(P[k]);
+  }
+  document.getElementById('audioBtn').classList.toggle('on', P.audio);
+  document.getElementById('droneBtn').classList.toggle('on', P.drone);
+  if (master) master.gain.setTargetAtTime(P.volume, ac.currentTime, 0.05);
+  if (droneGain) droneGain.gain.setTargetAtTime(P.drone ? 0.06 : 0, ac.currentTime, 0.3);
+}
+for (const k of sliders) {
+  document.getElementById(k).addEventListener('input', (ev) => {
+    const raw = Number(ev.target.value);
+    P[k] = fromEl[k] ? fromEl[k](raw) : raw;
+    if (k === 'sand') allocSand(P.sand);
+    if (k === 'tone') { mode = newMode(); rebuildAxial(); }
+    if (k === 'period' && (P.period > cur.dur * 2 || P.period < cur.dur / 2)) {
+      cycleStart = performance.now() / 1000;
+      cur = makeCycle();
+      spawn(cur, cycleStart);
+    }
+    paint(); save();
+  });
+}
+document.getElementById('audioBtn').addEventListener('click', () => { P.audio = !P.audio; startAudio(); paint(); save(); });
+document.getElementById('droneBtn').addEventListener('click', () => { P.drone = !P.drone; startAudio(); paint(); save(); });
+document.getElementById('resetBtn').addEventListener('click', () => { P = { ...DEFAULTS }; allocSand(P.sand); paint(); save(); });
+paint();
+
+let revealTimer = null;
+function reveal() {
+  document.body.classList.add('reveal');
+  if (revealTimer) clearTimeout(revealTimer);
+  revealTimer = setTimeout(() => document.body.classList.remove('reveal'), 3200);
+}
+window.addEventListener('mousemove', reveal);
+document.getElementById('controls').addEventListener('mousedown', reveal);
+window.addEventListener('click', () => startAudio());
+
+window.addEventListener('keydown', (ev) => {
+  const k = ev.key;
+  if (k === ' ') { ev.preventDefault(); startAudio(); return; }
+  if (k === 'a' || k === 'A') { P.audio = !P.audio; startAudio(); }
+  else if (k === 'd' || k === 'D') { P.drone = !P.drone; startAudio(); }
+  else if (k === 'i' || k === 'I') { infoEl.classList.toggle('on'); return; }
+  else if (k === 't' || k === 'T') {
+    toneEl.classList.toggle('on');
+    try { localStorage.setItem(TONE_ON, toneEl.classList.contains('on') ? '1' : '0'); } catch { /* fine */ }
+    return;
+  }
+  else if (k === 'k' || k === 'K') {
+    keptNote = `kept · ${keepMode()} so far`;
+    toneEl.textContent = modeText(mode) + `\n${keptNote}`;
+    toneEl.classList.add('flash');
+    setTimeout(() => toneEl.classList.remove('flash'), 900);
+    return;
+  }
+  else if (k === 'm' || k === 'M') { mode = newMode(); rebuildAxial(); return; }
+  else if (k === '[') P.period = Math.max(PERIOD.min, P.period / Math.pow(2, 0.25));
+  else if (k === ']') P.period = Math.min(PERIOD.max, P.period * Math.pow(2, 0.25));
+  else if (k === '-') P.contrast = Math.max(0.0, +(P.contrast - 0.05).toFixed(2));
+  else if (k === '=' || k === '+') P.contrast = Math.min(1.6, +(P.contrast + 0.05).toFixed(2));
+  else if (k === 'r' || k === 'R') { P = { ...DEFAULTS }; allocSand(P.sand); }
+  else return;
+  paint(); save();
+});
+
+// --- embedded as a meditation style -----------------------------------------------
+//
+// meditate.html puts this page behind its own layers with ?embed. The frame
+// never takes focus or the mouse (the session's keys must keep working), so
+// the few controls that matter mid-session arrive as messages instead. The
+// sound starts on its own: the meditation window is an Electron one, whose
+// autoplay policy needs no gesture, and a session has no gesture to give.
+if (EMBED) {
+  document.body.classList.add('embed');
+  startAudio();
+  window.addEventListener('message', (ev) => {
+    const msg = ev.data;
+    if (!msg || msg.wall !== 'style') return;
+    if (msg.cmd === 'audio') { P.audio = !P.audio; startAudio(); paint(); save(); }
+    else if (msg.cmd === 'drone') { P.drone = !P.drone; startAudio(); paint(); save(); }
+    // The session is over: let the sound go with the picture instead of
+    // being cut off when the window closes.
+    else if (msg.cmd === 'end' && master) master.gain.setTargetAtTime(0, ac.currentTime, 0.8);
+  });
+}
+</script>
+</body>
+</html>

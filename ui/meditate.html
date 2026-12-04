@@ -1,0 +1,307 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>THE WALL — MEDITATION</title>
+<style>
+  /* Two skins (see ui/lumen.js). The lit one is a warm paper white rather than
+     the gate's brighter field — it still puts light on your face, but a
+     10-minute session staring into a floodlight is not the same object as a
+     20-second stare. */
+  :root {
+    --bg: #0a0a0c;
+    --word: rgba(232, 230, 224, 0.35);
+    /* the revealed control strip: quiet, but legible enough to aim at — the
+       word's 0.35 is meant to be barely there, which is wrong for a button */
+    --ctl: rgba(232, 230, 224, 0.8);
+    --hint: rgba(255, 200, 200, 0.88);
+    --red-in: rgba(170,20,20,0);
+    --red-out: rgba(150,12,12,0.85);
+    --bloom-in: rgba(60,50,40,0.5);
+    --bloom-out: rgba(10,10,12,0);
+  }
+  :root.lit {
+    --bg: #efe9e0;
+    --word: rgba(24, 22, 20, 0.45);
+    --ctl: rgba(24, 22, 20, 0.75);
+    --hint: rgba(140, 30, 30, 0.85);
+    --red-in: rgba(170,20,20,0);
+    --red-out: rgba(150,12,12,0.55);
+    --bloom-in: rgba(255,246,230,0.75);
+    --bloom-out: rgba(239,233,224,0);
+  }
+  html, body {
+    margin: 0;
+    padding: 0;
+    height: 100%;
+    background: var(--bg);
+    color: var(--word);
+    font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+    overflow: hidden;
+    cursor: none;              /* nothing to click — just the void */
+    -webkit-user-select: none;
+    user-select: none;
+  }
+  /* Slow, so the change is a dawn rather than a switch. */
+  html, body { transition: background-color 1600ms ease; }
+
+  /* The webcam feed — invisible, only the machine looks. */
+  #cam {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    opacity: 0;
+    top: 0;
+    left: 0;
+    pointer-events: none;
+  }
+
+  /* The style layer (settings.meditationStyle). Empty for the void; for any
+     other style, a page from ui/ loaded behind everything else here, so the
+     disc, the red drift glow, the word and the bloom all still sit on top of
+     it. It never takes the mouse or the focus: the session's keys have to
+     keep arriving here, not in the frame. */
+  #style {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    border: 0;
+    z-index: 1;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 1.6s ease, filter 1600ms ease;
+  }
+  #style.on { opacity: 1; }
+  /* The styles are drawn as light on dark. On the paper skin the whole layer
+     is inverted and warmed toward the paper colour, rather than left as a
+     black hole in a lit room: the tunnel goes pale and the sand goes dark,
+     which is closer to real sand on a real plate anyway. */
+  :root.lit #style { filter: invert(1) sepia(0.12); }
+  /* At the end the picture goes before the bloom, like the disc does. */
+  #style.ending { opacity: 0; transition: opacity 2.4s ease; }
+
+  /* No timer, no ring. The void — and, if asked for, one disc to rest on.
+
+     The kasina disc is opt-in and off by default: the void alone is still the
+     default object. Size and colour come from settings; the glow is derived
+     from the colour in meditate.js. */
+  #kasina {
+    position: fixed;
+    top: 50%;
+    left: 50%;
+    width: 16px;
+    height: 16px;
+    margin: 0;
+    border-radius: 50%;   /* the one allowed radius — a kasina disc is round */
+    transform: translate(-50%, -50%);
+    background: #e8e6e0;
+    opacity: 0;
+    pointer-events: none;
+    z-index: 2;
+    transition: opacity 1.2s ease, width 240ms ease, height 240ms ease,
+                background-color 400ms ease, box-shadow 400ms ease;
+  }
+  #kasina.on { opacity: 1; }
+
+  /* On the paper skin a bone-white disc would dissolve into the field; a
+     hairline keeps its edge without changing the colour you chose. */
+  :root.lit #kasina { outline: 1px solid rgba(0, 0, 0, 0.22); }
+
+  /* A single faint word, centered — used for settle guidance and completion.
+     It fades to nothing once the session is underway. */
+  #word {
+    position: fixed;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    font-size: 13px;
+    letter-spacing: 0.5em;
+    text-transform: uppercase;
+    color: var(--word);
+    opacity: 0;
+    transition: opacity 1.4s ease, color 1600ms ease, transform 600ms ease;
+    pointer-events: none;
+    z-index: 3;
+  }
+
+  /* The word lives dead centre, which is where the disc is — step it down out
+     of the way rather than print one on top of the other. */
+  body.kasina #word { transform: translateY(22vh); }
+
+  /* Red zone — the ONLY feedback. Drift, and the void reddens; return, and it
+     fades. Same tuned gradient as the web game. */
+  #vignette {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    opacity: 0;
+    z-index: 5;
+    background: radial-gradient(ellipse at center, var(--red-in) 42%, var(--red-out) 100%);
+    transition: opacity .3s ease;
+  }
+  #hint {
+    position: fixed;
+    top: 30%;
+    left: 0;
+    right: 0;
+    text-align: center;
+    z-index: 6;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity .4s ease, color 1600ms ease;
+    font-size: 13px;
+    letter-spacing: 0.5em;
+    text-transform: uppercase;
+    color: var(--hint);
+  }
+
+  /* Kasina controls. Invisible and inert by default — the session must not
+     have chrome in it. Moving the mouse reveals them (and the cursor) at the
+     very bottom of the screen for a few seconds; they fade back out on their
+     own. Everything here is also a key, so the strip never has to be used. */
+  #controls {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 22px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 18px;
+    z-index: 7;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 900ms ease;
+    font-size: 11px;
+    letter-spacing: 0.2em;
+    text-transform: lowercase;
+    color: var(--ctl);
+  }
+  body.reveal { cursor: default; }
+  body.reveal #controls {
+    opacity: 1;
+    pointer-events: auto;
+    transition: opacity 220ms ease;   /* quick in, slow out */
+  }
+
+  #controls button {
+    font-family: inherit;
+    font-size: 11px;
+    letter-spacing: 0.2em;
+    color: inherit;
+    background: transparent;
+    border: 1px solid currentColor;
+    padding: 5px 10px;
+    cursor: pointer;
+    opacity: 0.7;
+  }
+  #controls button:hover { opacity: 1; }
+  #controls button.on { opacity: 1; }
+  #controls .group { display: flex; align-items: center; gap: 8px; }
+  #controls .size { min-width: 44px; text-align: center; opacity: 0.7; }
+
+  #swatches { display: flex; gap: 6px; }
+  #swatches button {
+    width: 14px;
+    height: 14px;
+    padding: 0;
+    border-radius: 50%;
+    border: 1px solid transparent;
+    opacity: 0.55;
+  }
+  #swatches button.on {
+    opacity: 1;
+    border-color: currentColor;
+    outline: 1px solid currentColor;
+    outline-offset: 2px;
+  }
+
+  #keys { opacity: 0.4; letter-spacing: 0.15em; }
+
+  /* A minimal liveness readout, bottom-left: time left + the current detection
+     state (searching / settling / steady / drifting). Deliberately faint — it
+     must not become the object of the sitting — but always on, so a session
+     never feels like blind limbo. It brightens a touch when drifting or when no
+     face is seen, which is exactly when you want the confirmation. */
+  #status {
+    position: fixed;
+    left: 20px;
+    bottom: 18px;
+    z-index: 7;
+    display: flex;
+    gap: 14px;
+    align-items: baseline;
+    font-size: 11px;
+    letter-spacing: 0.25em;
+    text-transform: lowercase;
+    color: var(--ctl);
+    opacity: 0.28;
+    pointer-events: none;
+    transition: opacity 400ms ease, color 1600ms ease;
+  }
+  #status #statusTime {
+    font-variant-numeric: tabular-nums;
+    letter-spacing: 0.15em;
+    opacity: 0.9;
+  }
+  #status.alert { opacity: 0.6; color: var(--hint); }
+
+  /* Recording indicator — unlike #status this is NOT faded down, on purpose:
+     recording is opt-in (settings.recordSessions) but once it's running the
+     light stays honestly visible for the length of the session, the same way
+     a camera's rec light would. A slow pulse instead of a static dot so it
+     reads as "live" rather than as a leftover icon. */
+  #statusRec {
+    position: fixed;
+    right: 20px;
+    bottom: 18px;
+    z-index: 7;
+    font-size: 11px;
+    letter-spacing: 0.25em;
+    text-transform: lowercase;
+    color: var(--hint);
+    opacity: 0.85;
+    pointer-events: none;
+  }
+  @keyframes recPulse { 0%, 100% { opacity: 0.85; } 50% { opacity: 0.35; } }
+  #statusRec { animation: recPulse 2.4s ease-in-out infinite; }
+
+  /* Completion bloom — a quiet warm swell when the session is done. */
+  #bloom {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    opacity: 0;
+    z-index: 4;
+    background: radial-gradient(ellipse at center, var(--bloom-in) 0%, var(--bloom-out) 60%);
+    transition: opacity 2s ease;
+  }
+</style>
+</head>
+<body>
+  <video id="cam" autoplay muted playsinline></video>
+  <iframe id="style" tabindex="-1" aria-hidden="true" allow="autoplay"></iframe>
+  <div id="kasina"></div>
+  <div id="bloom"></div>
+  <div id="vignette"></div>
+  <div id="hint">come back</div>
+  <div id="word"></div>
+  <div id="status"><span id="statusState">settling</span><span id="statusTime">0:00</span></div>
+  <div id="statusRec" hidden>&#9679; rec</div>
+  <div id="controls">
+    <button id="kToggle" type="button" title="show or hide the disc (k)">dot</button>
+    <span class="group">
+      <button id="kSmaller" type="button" title="smaller">&minus;</button>
+      <span id="kSize" class="size"></span>
+      <button id="kBigger" type="button" title="bigger">+</button>
+    </span>
+    <span id="swatches"></span>
+    <span id="keys">space · noticed &nbsp; k · dot &nbsp; [ ] · size &nbsp; c · colour &nbsp; l · light<span id="styleKeys" hidden> &nbsp; a · breath &nbsp; d · drone</span></span>
+  </div>
+  <script type="module" src="meditate.js"></script>
+</body>
+</html>

@@ -1,0 +1,989 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>THE WALL</title>
+<style>
+  * { box-sizing: border-box; }
+
+  :root { color-scheme: dark; }
+
+  html, body { margin: 0; padding: 0; }
+
+  body {
+    background: #0a0a0c;
+    color: #e8e6e0;
+    font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+    font-size: 13px;
+    line-height: 1.5;
+    overflow-x: hidden;
+  }
+
+  .wrap {
+    max-width: 840px;
+    margin: 0 auto;
+    padding: 40px 24px 80px;
+  }
+
+  ::-webkit-scrollbar { width: 8px; }
+  ::-webkit-scrollbar-track { background: #0a0a0c; }
+  ::-webkit-scrollbar-thumb { background: rgba(232,230,224,0.15); }
+  ::-webkit-scrollbar-thumb:hover { background: rgba(232,230,224,0.3); }
+
+  [hidden] { display: none !important; }
+
+  /* ---------- header band ---------- */
+
+  header {
+    text-align: center;
+    padding: 32px 0 44px;
+  }
+
+  .dot {
+    width: 10px;
+    height: 10px;
+    margin: 0 auto 30px;
+    border-radius: 50%; /* the one allowed radius — the dot is round on the gate too */
+    background: #e8e6e0;
+    box-shadow: 0 0 12px rgba(232,230,224,0.6);
+    animation: breathe 4s ease-in-out infinite;
+  }
+
+  @keyframes breathe {
+    0%, 100% { transform: scale(0.7); opacity: 0.5; }
+    50%      { transform: scale(1.2); opacity: 1; }
+  }
+
+  h1 {
+    margin: 0 0 12px;
+    font-size: 28px;
+    font-weight: normal;
+    letter-spacing: 0.4em;
+  }
+
+  .sub {
+    margin: 0 0 22px;
+    font-size: 12px;
+    letter-spacing: 0.15em;
+    opacity: 0.55;
+  }
+
+  #statusStrip {
+    font-size: 11px;
+    letter-spacing: 0.2em;
+    opacity: 0.55;
+    min-height: 16px;
+  }
+
+  #statusStrip.danger {
+    color: rgba(255,110,110,0.9);
+    opacity: 1;
+  }
+
+  /* ---------- mode selector ---------- */
+
+  .modebar {
+    display: flex;
+    justify-content: center;
+    margin: -18px 0 6px;
+  }
+
+  .seg {
+    display: inline-flex;
+    border: 1px solid rgba(232,230,224,0.25);
+  }
+
+  .seg button {
+    border: none;
+    border-right: 1px solid rgba(232,230,224,0.25);
+    padding: 9px 22px;
+    letter-spacing: 0.2em;
+  }
+
+  .seg button:last-child { border-right: none; }
+
+  .seg button.on {
+    color: #e8e6e0;
+    background: rgba(232,230,224,0.08);
+    border-color: rgba(232,230,224,0.25);
+  }
+
+  .modestatus { text-align: center; }
+
+  /* ---------- credits ---------- */
+
+  #credits .balance {
+    margin: 0 0 4px;
+    font-size: 34px;
+    letter-spacing: 0.06em;
+  }
+
+  #credits .balance .unit {
+    margin-left: 10px;
+    font-size: 12px;
+    letter-spacing: 0.15em;
+    opacity: 0.5;
+  }
+
+  #credits .earnline {
+    margin: 0 0 24px;
+    min-height: 14px;
+    font-size: 11px;
+    letter-spacing: 0.15em;
+    opacity: 0.55;
+  }
+
+  #credits .example {
+    margin: 2px 0 0;
+    font-size: 11px;
+    letter-spacing: 0.05em;
+    opacity: 0.5;
+  }
+
+  #saveCredits { margin-top: 6px; }
+
+  /* ---------- cards ---------- */
+
+  .card {
+    border-top: 1px solid rgba(232,230,224,0.15);
+    padding: 24px 0 30px;
+    min-width: 0;
+  }
+
+  .card h2 {
+    margin: 0 0 20px;
+    font-size: 12px;
+    font-weight: normal;
+    letter-spacing: 0.3em;
+    opacity: 0.9;
+  }
+
+  .row {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 36px;
+  }
+
+  @media (max-width: 700px) {
+    .row { grid-template-columns: 1fr; }
+  }
+
+  /* ---------- buttons ---------- */
+
+  button {
+    font-family: inherit;
+    font-size: 11px;
+    letter-spacing: 0.15em;
+    color: rgba(232,230,224,0.75);
+    background: transparent;
+    border: 1px solid rgba(232,230,224,0.25);
+    padding: 8px 14px;
+    cursor: pointer;
+    transition: opacity 120ms, border-color 120ms;
+  }
+
+  button:hover:not(:disabled) {
+    color: #e8e6e0;
+    border-color: rgba(232,230,224,0.6);
+  }
+
+  button:disabled {
+    opacity: 0.3;
+    cursor: default;
+  }
+
+  button:focus-visible {
+    outline: 1px solid rgba(232,230,224,0.4);
+    outline-offset: 2px;
+  }
+
+  button.primary {
+    color: #e8e6e0;
+    border-color: rgba(232,230,224,0.55);
+  }
+
+  button.danger {
+    color: rgba(255,110,110,0.9);
+    border-color: rgba(255,80,80,0.3);
+  }
+
+  button.danger:hover:not(:disabled) {
+    color: rgba(255,110,110,1);
+    border-color: rgba(255,80,80,0.7);
+  }
+
+  /* ---------- inputs ---------- */
+
+  input[type="text"],
+  input[type="number"],
+  input[type="time"],
+  select {
+    font-family: inherit;
+    font-size: 13px;
+    color: #e8e6e0;
+    background: transparent;
+    border: 1px solid rgba(232,230,224,0.25);
+    padding: 8px 10px;
+    transition: opacity 120ms, border-color 120ms;
+  }
+
+  input[type="text"]:focus,
+  input[type="number"]:focus,
+  input[type="time"]:focus,
+  select:focus {
+    outline: none;
+    border-color: rgba(232,230,224,0.6);
+  }
+
+  /* the native popup is drawn by the OS — keep its rows readable */
+  select option { background: #14141a; color: #e8e6e0; }
+
+  input:disabled, select:disabled { opacity: 0.3; }
+
+  input::placeholder { color: rgba(232,230,224,0.35); }
+
+  /* the swatch IS the preview — no separate colour chip anywhere */
+  input[type="color"] {
+    width: 36px;
+    height: 26px;
+    padding: 2px;
+    flex: none;
+    background: transparent;
+    border: 1px solid rgba(232,230,224,0.25);
+    cursor: pointer;
+    transition: opacity 120ms, border-color 120ms;
+  }
+
+  input[type="color"]:hover:not(:disabled) { border-color: rgba(232,230,224,0.6); }
+  input[type="color"]:focus-visible {
+    outline: 1px solid rgba(232,230,224,0.4);
+    outline-offset: 2px;
+  }
+  input[type="color"]::-webkit-color-swatch-wrapper { padding: 0; }
+  input[type="color"]::-webkit-color-swatch { border: none; }
+
+  input[type="number"] { width: 76px; }
+
+  input[type="range"] {
+    -webkit-appearance: none;
+    appearance: none;
+    flex: 1;
+    min-width: 0;
+    height: 16px;
+    margin: 0;
+    background: transparent;
+  }
+
+  input[type="range"]::-webkit-slider-runnable-track {
+    height: 1px;
+    background: rgba(232,230,224,0.25);
+  }
+
+  input[type="range"]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    width: 8px;
+    height: 12px;
+    margin-top: -5.5px;
+    background: #e8e6e0;
+  }
+
+  input[type="range"]:focus { outline: none; }
+  input[type="range"]:focus-visible {
+    outline: 1px solid rgba(232,230,224,0.4);
+    outline-offset: 3px;
+  }
+
+  input[type="checkbox"] {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 13px;
+    height: 13px;
+    margin: 0;
+    flex: none;
+    background: transparent;
+    border: 1px solid rgba(232,230,224,0.25);
+    cursor: pointer;
+    transition: opacity 120ms, border-color 120ms;
+  }
+
+  input[type="checkbox"]:checked {
+    background: #e8e6e0;
+    border-color: rgba(232,230,224,0.6);
+  }
+
+  input[type="checkbox"]:focus-visible {
+    outline: 1px solid rgba(232,230,224,0.4);
+    outline-offset: 2px;
+  }
+
+  /* ---------- blocklist ---------- */
+
+  .addrow {
+    display: flex;
+    gap: 10px;
+    margin-bottom: 6px;
+  }
+
+  #addInput, #wordInput { flex: 1; min-width: 0; }
+
+  #filterCard .field { margin-bottom: 14px; }
+
+  #appList .apptitle { flex: 0 1 150px; min-width: 80px; }
+
+  #filterCard .filterHint, #startupCard .filterHint, #appsCard .filterHint, #phoneCard .filterHint {
+    margin: 14px 0 0;
+    font-size: 11px;
+    letter-spacing: 0.08em;
+    line-height: 1.6;
+    opacity: 0.4;
+  }
+
+  ul {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+
+  li.site {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap; /* one line at desktop width, wraps below */
+    gap: 12px;
+    padding: 10px 0;
+  }
+
+  li.site .host {
+    flex: 1;
+    min-width: 0;
+    font-size: 13px;
+    letter-spacing: 0.05em;
+    overflow-wrap: anywhere;
+  }
+
+  li.site.off { opacity: 0.45; }
+
+  li.site button { padding: 5px 10px; flex: none; }
+
+  /* per-site time overrides: input + bare unit letter, no other labels */
+  li.site .per {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    flex: none;
+  }
+
+  li.site .per input[type="number"] {
+    width: 58px;
+    padding: 5px 6px;
+    font-size: 12px;
+  }
+
+  li.site .per input.inherited { opacity: 0.45; } /* empty value, placeholder shows the global default */
+
+  li.site .per .unit {
+    font-size: 10px;
+    letter-spacing: 0.1em;
+    opacity: 0.4;
+  }
+
+  .badge {
+    flex: none;
+    font-size: 10px;
+    letter-spacing: 0.15em;
+    padding: 3px 8px;
+    border: 1px solid transparent;
+    white-space: nowrap;
+  }
+
+  .badge.blocked {
+    color: rgba(255,110,110,0.9);
+    border-color: rgba(255,80,80,0.3);
+  }
+
+  .badge.open {
+    color: rgba(140,220,160,0.9);
+    border-color: rgba(120,220,150,0.25);
+  }
+
+  .badge.off {
+    color: rgba(232,230,224,0.45);
+    border-color: rgba(232,230,224,0.2);
+  }
+
+  /* ---------- schedules ---------- */
+
+  li.rule {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 10px;
+    padding: 10px 0;
+  }
+
+  .days { display: flex; gap: 4px; flex: none; }
+
+  .day {
+    width: 24px;
+    height: 24px;
+    padding: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 10px;
+    letter-spacing: 0;
+    opacity: 0.45;
+  }
+
+  .day.on {
+    opacity: 1;
+    color: #e8e6e0;
+    border-color: rgba(232,230,224,0.6);
+  }
+
+  li.rule input[type="time"] {
+    padding: 4px 6px;
+    font-size: 12px;
+  }
+
+  .scope {
+    flex: 1;
+    min-width: 0;
+    font-size: 11px;
+    letter-spacing: 0.1em;
+    opacity: 0.5;
+  }
+
+  li.rule button { padding: 5px 10px; flex: none; }
+
+  .empty {
+    padding: 18px 0;
+    text-align: center;
+    font-size: 12px;
+    letter-spacing: 0.1em;
+    opacity: 0.4;
+  }
+
+  #addRule { margin-top: 10px; }
+
+  /* ---------- settings ---------- */
+
+  .field {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 14px;
+  }
+
+  .field label {
+    flex: 1;
+    min-width: 0;
+    font-size: 12px;
+    letter-spacing: 0.1em;
+    opacity: 0.6;
+  }
+
+  .val {
+    width: 34px;
+    flex: none;
+    text-align: right;
+    font-size: 12px;
+    opacity: 0.75;
+  }
+
+  #saveSettings,
+  #saveCompanion { margin-top: 6px; }
+
+  /* ---------- meditation ---------- */
+
+  #meditation .medExplain {
+    margin: 0 0 20px;
+    font-size: 13px;
+    letter-spacing: 0.05em;
+    line-height: 1.6;
+    opacity: 0.6;
+  }
+
+  #meditation .medRow {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    flex-wrap: wrap;
+  }
+
+  #meditation .medRow label {
+    font-size: 12px;
+    letter-spacing: 0.1em;
+    opacity: 0.6;
+  }
+
+  /* the kasina row sits under BEGIN SESSION — same controls the session itself
+     exposes on hover, available before you commit to sitting */
+  #meditation .kasinaRow, #meditation .styleRow { margin-top: 16px; }
+
+  #meditation .kasinaRow input[type="range"] { flex: 0 1 150px; }
+
+  #meditation .kasinaRow .val { width: 42px; }
+
+  #meditation .medHint {
+    margin: 14px 0 0;
+    font-size: 11px;
+    letter-spacing: 0.08em;
+    line-height: 1.6;
+    opacity: 0.4;
+  }
+
+  /* ---------- companion ---------- */
+
+  #companionStatus {
+    margin: 0 0 18px;
+    min-height: 14px;
+    font-size: 11px;
+    letter-spacing: 0.15em;
+    opacity: 0.55;
+  }
+
+  #companionStatus.okmsg {
+    color: rgba(140,220,160,0.9);
+    opacity: 1;
+  }
+
+  #companionStatus.danger {
+    color: rgba(255,110,110,0.9);
+    opacity: 1;
+  }
+
+  #companionWarning {
+    margin: 18px 0 0;
+    font-size: 11px;
+    letter-spacing: 0.1em;
+    line-height: 1.6;
+    color: rgba(255,110,110,0.9);
+  }
+
+  /* ---------- status lines & lock notes ---------- */
+
+  .status {
+    margin-top: 12px;
+    min-height: 16px;
+    font-size: 11px;
+    letter-spacing: 0.15em;
+    color: rgba(255,120,120,0.9);
+  }
+
+  .status.okmsg { color: rgba(140,220,160,0.9); }
+
+  .locknote {
+    margin-top: 8px;
+    font-size: 11px;
+    letter-spacing: 0.1em;
+    color: rgba(255,110,110,0.9);
+  }
+
+  /* ---------- hard lock band ---------- */
+
+  #hardlock {
+    margin-top: 36px;
+    border: 1px solid rgba(255,80,80,0.3);
+    padding: 24px 22px 28px;
+    transition: opacity 120ms, border-color 120ms;
+  }
+
+  #hardlock.active {
+    border-color: rgba(255,80,80,0.5);
+    background: rgba(255,60,60,0.04);
+  }
+
+  #hardlock h2 {
+    margin: 0 0 14px;
+    font-size: 13px;
+    font-weight: normal;
+    letter-spacing: 0.3em;
+    color: rgba(255,110,110,0.9);
+  }
+
+  #lockExplain {
+    margin: 0 0 20px;
+    font-size: 13px;
+    letter-spacing: 0.05em;
+    line-height: 1.6;
+    opacity: 0.6;
+  }
+
+  #lockOff {
+    display: flex;
+    gap: 10px;
+  }
+
+  #armInput { flex: 1; min-width: 0; }
+
+  .lockrow {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+  }
+
+  #lockState {
+    flex: 1;
+    font-size: 13px;
+    letter-spacing: 0.25em;
+    color: rgba(255,110,110,0.9);
+  }
+
+  /* the two doors under hard lock */
+  .door {
+    margin-top: 22px;
+    padding-top: 18px;
+    border-top: 1px solid rgba(255,80,80,0.15);
+  }
+
+  .door[hidden] { display: none; }
+
+  .door h3 {
+    margin: 0 0 8px;
+    font-size: 11px;
+    font-weight: normal;
+    letter-spacing: 0.3em;
+    opacity: 0.75;
+  }
+
+  .doorline {
+    margin: 0 0 12px;
+    font-size: 12px;
+    letter-spacing: 0.05em;
+    line-height: 1.6;
+    opacity: 0.6;
+  }
+
+  .doorrow {
+    display: flex;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+
+  .doorrow[hidden], #settingsAsk[hidden] { display: none; }
+
+  #settingsAsk {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 10px;
+  }
+
+  #settingsReason {
+    width: 100%;
+    box-sizing: border-box;
+    font-family: inherit;
+    font-size: 13px;
+    line-height: 1.6;
+    color: #e8e6e0;
+    background: transparent;
+    border: 1px solid rgba(232,230,224,0.25);
+    padding: 8px 10px;
+    resize: vertical;
+  }
+
+  #settingsReason:focus { outline: none; border-color: rgba(232,230,224,0.6); }
+  #settingsReason::placeholder { color: rgba(232,230,224,0.35); }
+
+  /* ---------- preview badge ---------- */
+
+  #previewBadge {
+    position: fixed;
+    left: 12px;
+    bottom: 10px;
+    font-size: 10px;
+    letter-spacing: 0.15em;
+    opacity: 0.4;
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header>
+    <div class="dot"></div>
+    <h1>THE WALL</h1>
+    <p class="sub">hold your presence to pass</p>
+    <div id="statusStrip"></div>
+  </header>
+
+  <div class="modebar">
+    <div class="seg" id="modeSeg">
+      <button id="modeTimer" type="button" title="earn a timed unlock by staring">TIMER</button>
+      <button id="modeCredit" type="button" title="meditate to bank minutes, spend them to unlock">CREDITS</button>
+    </div>
+  </div>
+  <div id="modeStatus" class="status modestatus"></div>
+
+  <section class="card" id="credits" hidden>
+    <h2>CREDITS</h2>
+    <p class="balance"><span id="creditBalance">0s</span><span class="unit">banked</span></p>
+    <p class="earnline" id="creditEarnLine"></p>
+    <div class="field">
+      <label for="creditEarnRate">earn rate — access minutes per minute meditated</label>
+      <input id="creditEarnRate" type="number" min="0.05" max="10" step="0.05">
+    </div>
+    <p class="example" id="creditExample"></p>
+    <div class="field">
+      <label for="creditDailyCap">daily earn cap — minutes (0 = no cap)</label>
+      <input id="creditDailyCap" type="number" min="0" max="1440">
+    </div>
+    <div class="field">
+      <label for="creditSpendMinutes">minutes bought per unlock</label>
+      <input id="creditSpendMinutes" type="number" min="1" max="240">
+    </div>
+    <button id="saveCredits">SAVE</button>
+    <p class="medHint">bank minutes by completing a meditation session below, then spend them on the blocklist. finish for full credit; leave after halfway for half; before halfway earns nothing.</p>
+    <div id="creditStatus" class="status"></div>
+    <div id="creditLockNote" class="locknote" hidden>hard lock is on — rate and cap frozen</div>
+  </section>
+
+  <section class="card" id="meditation">
+    <h2>MEDITATION</h2>
+    <p class="medExplain">a locked, timed session — fullscreen, no timer, only the void (or the style you pick below) and the red glow when your gaze drifts. you can't switch away, minimize, or cover it until the time is up.</p>
+    <div class="medRow">
+      <label for="medMinutes">minutes</label>
+      <input id="medMinutes" type="number" min="1" max="240">
+      <button id="beginMed" class="primary">BEGIN SESSION</button>
+    </div>
+    <div class="medRow styleRow">
+      <label for="meditationStyle">style</label>
+      <!-- values must match MEDITATION_STYLES in state.js -->
+      <select id="meditationStyle">
+        <option value="void">void</option>
+        <option value="chladni">chladni tunnel</option>
+      </select>
+    </div>
+    <p class="medHint">void is the plain dark screen. chladni tunnel is sand settling into standing-wave figures on the walls of a tunnel, with a slow breathing sound; the figure changes every few breaths. during a session, a turns its breath sound on or off, d its drone.</p>
+    <div class="medRow kasinaRow">
+      <label for="kasinaOn">kasina dot</label>
+      <input id="kasinaOn" type="checkbox">
+      <label for="kasinaSize">size</label>
+      <!-- range must match KASINA in state.js, which re-clamps it anyway -->
+      <input id="kasinaSize" type="range" min="4" max="160" step="1" title="dot diameter in pixels">
+      <span id="kasinaSizeVal" class="val"></span>
+      <label for="kasinaColor">colour</label>
+      <input id="kasinaColor" type="color">
+    </div>
+    <p class="medHint">a disc at the centre to rest the gaze on. during a session, move the mouse for the controls — or press k for the dot, [ and ] for its size, c for its colour.</p>
+    <div class="medRow">
+      <button id="openSessionLogs" type="button">OPEN SESSION LOGS</button>
+    </div>
+    <p class="medHint">during a session, press space the moment you notice your mind has wandered. nothing on screen responds. every session writes a log to Documents\wall-desktop\meditation-logs: your space presses, when the camera saw you steady or drifting and how deep each drift went, and what the style was doing (tides, the sand being thrown, figure changes). timestamps only, no images, kept on this computer.</p>
+    <div class="medRow">
+      <label for="recordSessions">record sessions</label>
+      <input id="recordSessions" type="checkbox">
+      <button id="openRecordings" type="button">OPEN RECORDINGS FOLDER</button>
+    </div>
+    <p class="medHint">saves a local webcam video (.webm) of each session to your Videos folder. off by default — nothing is recorded or sent anywhere unless you turn this on. a small "rec" mark shows on screen whenever it's capturing.</p>
+    <div id="medStatus" class="status"></div>
+  </section>
+
+  <section class="card">
+    <h2>BLOCKLIST</h2>
+    <div class="addrow">
+      <input id="addInput" type="text" placeholder="add a site — e.g. youtube.com">
+      <button id="addBtn">ADD</button>
+    </div>
+    <ul id="siteList"></ul>
+    <div id="siteStatus" class="status"></div>
+    <div id="siteLockNote" class="locknote" hidden>hard lock is on — removal/edits/off disabled</div>
+  </section>
+
+  <section class="card" id="appsCard">
+    <h2>APPS</h2>
+    <div class="addrow">
+      <button id="appAddBtn">HOLD AN APP…</button>
+    </div>
+    <ul id="appList"></ul>
+    <p class="filterHint">a held app won't start: opening it brings up the stare instead. after the stare it runs for the unlock time, then it is closed. two prongs: the program's file name stops it starting, and its window title (the box beside it) closes a renamed copy within seconds — any window whose title starts with that text, browsers excepted.</p>
+    <div id="appStatus" class="status"></div>
+    <div id="appLockNote" class="locknote" hidden>hard lock is on — you can add, not remove or change a title</div>
+  </section>
+
+  <section class="card" id="phoneCard">
+    <h2>PHONE</h2>
+    <p class="doorline" id="phoneLine"></p>
+    <div class="doorrow">
+      <button id="phonePairBtn">PAIR THE PHONE…</button>
+      <button id="phoneOpenBtn" class="primary">ASK FOR THE PLAY STORE</button>
+      <button id="phoneCloseBtn">TAKE IT OFF NOW</button>
+      <button id="phoneUnpairBtn" class="danger">UNPAIR</button>
+    </div>
+    <p class="doorline" id="phoneAppLine" hidden></p>
+    <div class="doorrow" id="phoneAppRow" hidden>
+      <button id="phoneInstallBtn">INSTALL THE PHONE APP…</button>
+      <button id="phoneUseAppBtn" class="primary">LET THE APP HOLD THE PLAY STORE</button>
+      <button id="phoneUseRemovalBtn">TAKE THE STORE OFF AGAIN</button>
+    </div>
+    <p class="filterHint" id="phoneHint"></p>
+    <div id="phoneMsg" class="status"></div>
+    <div id="phoneLockNote" class="locknote" hidden>hard lock is on — you can pair, not unpair</div>
+  </section>
+
+  <section class="card" id="filterCard">
+    <h2>FILTER</h2>
+    <div class="field">
+      <label for="adultFilter">block adult sites — checks each site's identity, not its words</label>
+      <input id="adultFilter" type="checkbox">
+    </div>
+    <div class="addrow">
+      <input id="wordInput" type="text" minlength="2" maxlength="40" placeholder="add a word — e.g. porn">
+      <button id="wordBtn">ADD</button>
+    </div>
+    <ul id="wordList"></ul>
+    <p class="filterHint">a word blocks a site whose name contains it, and any search for it — but not an ordinary page that only mentions it. there is no way through a filter. the adult check asks adguard's family resolver about each new site (porn only — libraries like anna's archive pass); both need the browser companion running in chrome.</p>
+    <div id="filterStatus" class="status"></div>
+    <div id="filterLockNote" class="locknote" hidden>hard lock is on — you can add, not remove or switch off</div>
+  </section>
+
+  <div class="row">
+
+    <section class="card" id="schedulesCard">
+      <h2>SCHEDULES</h2>
+      <ul id="ruleList"></ul>
+      <button id="addRule">+ add schedule</button>
+      <div id="ruleStatus" class="status"></div>
+      <div id="ruleLockNote" class="locknote" hidden>hard lock is on — existing rules are frozen</div>
+    </section>
+
+    <section class="card">
+      <h2>SETTINGS</h2>
+      <div class="field" id="stareDefaultField">
+        <label for="requiredSeconds">default stare seconds</label>
+        <input id="requiredSeconds" type="number" min="5" max="600">
+      </div>
+      <div class="field">
+        <label for="unlockMinutes">default minutes unlocked</label>
+        <input id="unlockMinutes" type="number" min="1" max="240">
+      </div>
+      <div class="field">
+        <label for="waitMinutes">hard lock: locked wait, minutes</label>
+        <input id="waitMinutes" type="number" min="1" max="120">
+      </div>
+      <div class="field">
+        <label for="disarmSeconds">hard lock: door stare, seconds</label>
+        <input id="disarmSeconds" type="number" min="5" max="600">
+      </div>
+      <div class="field">
+        <label for="openMinutes">hard lock: the wall opens for, minutes</label>
+        <input id="openMinutes" type="number" min="1" max="240">
+      </div>
+      <div class="field">
+        <label for="opensPerDay">hard lock: openings per day</label>
+        <input id="opensPerDay" type="number" min="0" max="10">
+      </div>
+      <div class="field">
+        <label for="disarmDelayHours">hard lock: notice for settings, hours</label>
+        <input id="disarmDelayHours" type="number" min="1" max="168">
+      </div>
+      <div class="field">
+        <label for="phoneMinutes">phone: the Play Store stays, minutes</label>
+        <input id="phoneMinutes" type="number" min="1" max="120">
+      </div>
+      <div class="field">
+        <label for="phoneOpensPerDay">phone: windows per day (0 = no limit)</label>
+        <input id="phoneOpensPerDay" type="number" min="0" max="10">
+      </div>
+      <div class="field">
+        <label for="sens">sensitivity</label>
+        <input id="sens" type="range" min="0" max="1" step="0.05">
+        <span id="sensVal" class="val"></span>
+      </div>
+      <div class="field">
+        <label for="shake">motion forgiveness</label>
+        <input id="shake" type="range" min="0" max="1" step="0.05">
+        <span id="shakeVal" class="val"></span>
+      </div>
+      <div class="field">
+        <label for="hard">hard mode (a blink resets)</label>
+        <input id="hard" type="checkbox">
+      </div>
+      <div class="field">
+        <label for="backgroundMode">gate background</label>
+        <select id="backgroundMode">
+          <option value="auto">auto — lit when the room is dark</option>
+          <option value="dark">always dark</option>
+          <option value="light">always lit</option>
+        </select>
+      </div>
+      <button id="saveSettings">SAVE</button>
+      <div id="settingsStatus" class="status"></div>
+      <div id="settingsLockNote" class="locknote" hidden>hard lock is on — settings frozen</div>
+    </section>
+
+  </div>
+
+  <section class="card" id="startupCard">
+    <h2>STARTUP</h2>
+    <div class="field">
+      <label for="autostart">start at login, and come back if closed</label>
+      <input id="autostart" type="checkbox">
+    </div>
+    <p class="filterHint">starts silently in the tray at every login, with no UAC prompt, and restarts within 5 minutes if it's killed. quitting from the tray holds until your next login — except under hard lock, where quit is refused.</p>
+    <div id="startupStatus" class="status"></div>
+    <div id="startupLockNote" class="locknote" hidden>hard lock is on — it can be switched on, not off</div>
+  </section>
+
+  <section class="card">
+    <h2>BROWSER COMPANION</h2>
+    <p id="companionStatus"></p>
+    <div class="field">
+      <label for="companionEnforcement">close the browser when the companion stops checking in</label>
+      <input id="companionEnforcement" type="checkbox">
+    </div>
+    <div class="field">
+      <label for="companionGraceSeconds">grace seconds</label>
+      <input id="companionGraceSeconds" type="number" min="15" max="600">
+    </div>
+    <button id="saveCompanion">SAVE</button>
+    <p id="companionWarning">armed, this closes your browser (gracefully first, then forcibly) while sites are blocked and the extension is not running.</p>
+    <div id="companionStatusLine" class="status"></div>
+    <div id="companionLockNote" class="locknote" hidden>hard lock is on — companion settings frozen</div>
+  </section>
+
+  <section id="hardlock">
+    <h2>HARD LOCK</h2>
+    <p id="lockExplain">while on and anything is blocked: no removals, no easing. a craving gets a short opening after a locked wait. settings change only with a day's notice.</p>
+    <div id="lockOff">
+      <input id="armInput" type="text" placeholder="type HOLD to arm">
+      <button id="armBtn" class="danger">ENABLE HARD LOCK</button>
+    </div>
+    <div id="lockOn" hidden>
+      <div class="lockrow">
+        <div id="lockState">HARD LOCK IS ON</div>
+        <button id="disarmBtn">turn hard lock off</button>
+      </div>
+
+      <div class="door" id="doorBlock">
+        <h3>OPEN THE WALL</h3>
+        <p class="doorline" id="doorLine"></p>
+        <div class="doorrow">
+          <button id="doorBtn" class="primary">ASK TO OPEN</button>
+          <button id="closeNowBtn" hidden>CLOSE IT NOW</button>
+        </div>
+      </div>
+
+      <div class="door" id="settingsBlock">
+        <h3>CHANGE SETTINGS</h3>
+        <p class="doorline" id="settingsLine"></p>
+        <div id="settingsAsk">
+          <textarea id="settingsReason" rows="3" maxlength="20000" placeholder="why do the settings need to change?"></textarea>
+          <button id="settingsReqBtn">REQUEST</button>
+        </div>
+        <div class="doorrow" id="settingsPending" hidden>
+          <button id="settingsConfirmBtn" class="primary" hidden>STARE TO UNLOCK SETTINGS</button>
+          <button id="settingsCancelBtn">cancel request</button>
+        </div>
+      </div>
+    </div>
+    <div id="lockStatus" class="status"></div>
+  </section>
+
+</div>
+
+<div id="previewBadge" hidden>preview</div>
+
+<script src="index.js"></script>
+</body>
+</html>

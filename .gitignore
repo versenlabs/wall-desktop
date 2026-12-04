@@ -1,0 +1,9 @@
+
+dist/
+last-run.log
+node_modules/
+state.json
+state.json.bak
+state.json.rescue
+release/
+phone-app/

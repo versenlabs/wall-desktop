@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>THE WALL</title>
+<style>
+  /* Two skins, one layout. `.lit` is set on <html> by ui/lumen.js when the room
+     is too dark for the camera to find a face — the screen then works as a lamp
+     pointed at you. Every colour below goes through these variables so the
+     switch is one class, not a second stylesheet. */
+  :root {
+    --bg: #0a0a0c;
+    --ink: #e8e6e0;
+    --ink-70: rgba(232,230,224,0.7);
+    --ink-55: rgba(232,230,224,0.55);
+    --ink-40: rgba(232,230,224,0.4);
+    --ink-80: rgba(232,230,224,0.8);
+    --ink-12: rgba(232,230,224,0.12);
+    --glow: rgba(232,230,224,0.6);
+    --red-in: rgba(255,0,0,0);
+    --red-out: rgba(255,0,0,0.8);
+  }
+  :root.lit {
+    --bg: #f7f5f0;             /* bright enough to light a face, not clinical white */
+    --ink: #14141a;
+    --ink-70: rgba(20,20,26,0.7);
+    --ink-55: rgba(20,20,26,0.55);
+    --ink-40: rgba(20,20,26,0.4);
+    --ink-80: rgba(20,20,26,0.8);
+    --ink-12: rgba(20,20,26,0.16);
+    --glow: rgba(20,20,26,0.25);
+    --red-in: rgba(190,0,0,0);
+    --red-out: rgba(170,0,0,0.55);   /* red reads darker against a light field */
+  }
+  html, body {
+    margin: 0;
+    padding: 0;
+    height: 100%;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+    overflow: hidden;
+  }
+  /* The flood is deliberately slow — a hard cut to white in a dark room is a
+     slap, and the camera's auto-exposure needs the time anyway. */
+  html, body { transition: background-color 900ms ease, color 900ms ease; }
+  #heading, #instruction, #status, #notnow, #lights { transition: color 900ms ease; }
+  #dot { transition: background-color 900ms ease, box-shadow 900ms ease; }
+  #ring-bg, #ring-fg { transition: stroke 900ms ease; }
+  #cam {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    opacity: 0;
+    top: 0;
+    left: 0;
+    pointer-events: none;
+  }
+  #stage {
+    position: fixed;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 24px;
+    z-index: 1;
+  }
+  #dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: var(--ink);
+    box-shadow: 0 0 12px var(--glow);
+    animation: breathe 4s ease-in-out infinite;
+  }
+  @keyframes breathe {
+    0%, 100% { transform: scale(0.7); opacity: 0.5; }
+    50%      { transform: scale(1.2); opacity: 1; }
+  }
+  #heading {
+    font-size: 32px;
+    letter-spacing: 0.4em;
+    margin: 0;
+  }
+  #instruction {
+    font-size: 14px;
+    letter-spacing: 0.15em;
+    opacity: 0.7;
+    margin: 0;
+  }
+  #ring-wrap {
+    position: relative;
+    width: 220px;
+    height: 220px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  #ring-bg {
+    stroke: var(--ink-12);
+    stroke-width: 2;
+    fill: none;
+  }
+  #ring-fg {
+    stroke: var(--ink);
+    stroke-width: 2;
+    fill: none;
+    stroke-dasharray: 1;
+    stroke-dashoffset: 1;
+    transition: stroke-dashoffset 0.1s linear;
+    transform: rotate(-90deg);
+    transform-origin: center;
+  }
+  #status {
+    font-size: 12px;
+    letter-spacing: 0.2em;
+    opacity: 0.55;
+    height: 14px;
+  }
+  #notnow {
+    position: fixed;
+    bottom: 24px;
+    right: 28px;
+    color: var(--ink-40);
+    text-decoration: none;
+    font-size: 12px;
+    letter-spacing: 0.15em;
+    cursor: pointer;
+    z-index: 2;
+  }
+  #notnow:hover { color: var(--ink-80); }
+  /* The manual switch, mirroring "not now" on the other corner. */
+  #lights {
+    position: fixed;
+    bottom: 24px;
+    left: 28px;
+    color: var(--ink-40);
+    text-decoration: none;
+    font-size: 12px;
+    letter-spacing: 0.15em;
+    cursor: pointer;
+    z-index: 2;
+  }
+  #lights:hover { color: var(--ink-80); }
+  #vignette {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    background: radial-gradient(ellipse at center, var(--red-in) 40%, var(--red-out) 100%);
+    opacity: 0;
+    transition: opacity 0.1s linear;
+    z-index: 10;
+  }
+</style>
+</head>
+<body>
+  <video id="cam" autoplay muted playsinline></video>
+  <div id="vignette"></div>
+  <div id="stage">
+    <div id="dot"></div>
+    <h1 id="heading">THE WALL</h1>
+    <p id="instruction">Hold your presence to continue.</p>
+    <div id="ring-wrap">
+      <svg id="ring" width="220" height="220" viewBox="0 0 220 220">
+        <circle id="ring-bg" cx="110" cy="110" r="100"></circle>
+        <circle id="ring-fg" cx="110" cy="110" r="100" pathLength="1"></circle>
+      </svg>
+    </div>
+    <div id="status"></div>
+  </div>
+  <a id="lights" href="#" title="background: auto / lit / dark — or press L">lights: auto</a>
+  <a id="notnow" href="#">not now</a>
+  <script type="module" src="gate.js"></script>
+</body>
+</html>

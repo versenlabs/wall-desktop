@@ -1,0 +1,73 @@
+{
+  "name": "wall-desktop",
+  "version": "1.0.0",
+  "description": "The Wall — a website blocker you pass by holding your presence, not by clicking through.",
+  "main": "main.js",
+  "private": true,
+  "scripts": {
+    "start": "electron .",
+    "phone:apk": "node build-phone-apk.js",
+    "dist": "electron-builder --win",
+    "pack": "electron-builder --win --dir"
+  },
+  "devDependencies": {
+    "electron": "^31.0.0",
+    "electron-builder": "^26.15.3"
+  },
+  "author": {
+    "name": "Versen Lab"
+  },
+  "build": {
+    "appId": "app.versenlab.thewall",
+    "productName": "The Wall",
+    "copyright": "Versen Lab",
+    "directories": {
+      "output": "release",
+      "buildResources": "icons"
+    },
+    "asar": false,
+    "files": [
+      "main.js",
+      "preload.js",
+      "state.js",
+      "hosts.js",
+      "companion.js",
+      "autostart.js",
+      "apps.js",
+      "phone.js",
+      "app-gate.ps1",
+      "phone-app/**/*",
+      "ui/**/*",
+      "lib/**/*",
+      "icons/**/*",
+      "package.json"
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "icons/icon.ico",
+      "artifactName": "TheWall-${version}-${arch}.${ext}"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": true,
+      "allowToChangeInstallationDirectory": false,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "The Wall",
+      "artifactName": "TheWall-Setup-${version}.${ext}"
+    },
+    "electronFuses": {
+      "runAsNode": false,
+      "enableNodeOptionsEnvironmentVariable": false,
+      "enableNodeCliInspectArguments": false
+    }
+  },
+  "license": "GPL-3.0-or-later"
+}

@@ -1,0 +1,697 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>THE WALL — ETERNAL TIDE</title>
+<style>
+  :root {
+    --bg: #0a0a0c;
+    --word: rgba(232, 230, 224, 0.35);
+    --ctl: rgba(232, 230, 224, 0.8);
+  }
+  html, body {
+    margin: 0;
+    padding: 0;
+    height: 100%;
+    background: var(--bg);
+    color: var(--word);
+    font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+    overflow: hidden;
+    cursor: none;
+    -webkit-user-select: none;
+    user-select: none;
+  }
+  #gl { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+
+  #word {
+    position: fixed;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    font-size: 13px;
+    letter-spacing: 0.5em;
+    text-transform: uppercase;
+    color: var(--word);
+    opacity: 0;
+    transform: translateY(-40vh);
+    transition: opacity 1.4s ease;
+    pointer-events: none;
+    z-index: 3;
+  }
+  #word.on { opacity: 1; }
+
+  #controls {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 18px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 10px 22px;
+    padding: 0 24px;
+    z-index: 7;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 900ms ease;
+    font-size: 11px;
+    letter-spacing: 0.2em;
+    text-transform: lowercase;
+    color: var(--ctl);
+  }
+  body.reveal { cursor: default; }
+  body.reveal #controls { opacity: 1; pointer-events: auto; transition: opacity 220ms ease; }
+
+  #controls label { display: flex; align-items: center; gap: 8px; opacity: 0.8; }
+  #controls label:hover { opacity: 1; }
+  #controls input[type=range] {
+    -webkit-appearance: none;
+    width: 90px;
+    height: 1px;
+    background: currentColor;
+    outline: none;
+    opacity: 0.7;
+    cursor: pointer;
+  }
+  #controls input[type=range]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    background: var(--ctl);
+  }
+  #controls .val { min-width: 38px; text-align: right; font-variant-numeric: tabular-nums; opacity: 0.7; }
+  #controls button {
+    font-family: inherit;
+    font-size: 11px;
+    letter-spacing: 0.2em;
+    color: inherit;
+    background: transparent;
+    border: 1px solid currentColor;
+    padding: 5px 10px;
+    cursor: pointer;
+    opacity: 0.55;
+  }
+  #controls button.on { opacity: 1; }
+  #keys { width: 100%; text-align: center; opacity: 0.4; letter-spacing: 0.15em; margin-top: 4px; }
+
+  #info {
+    position: fixed;
+    left: 20px;
+    bottom: 18px;
+    z-index: 7;
+    font-size: 11px;
+    letter-spacing: 0.25em;
+    text-transform: lowercase;
+    color: var(--ctl);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 400ms ease;
+    font-variant-numeric: tabular-nums;
+  }
+  #info.on { opacity: 0.3; }
+</style>
+</head>
+<body>
+  <canvas id="gl"></canvas>
+  <div id="word" class="on">space · sound</div>
+  <div id="info"></div>
+  <div id="controls">
+    <label>period <input type="range" id="period" min="-5" max="4.585" step="0.01"><span class="val" id="periodV"></span></label>
+    <label>jitter <input type="range" id="jitter" min="0" max="0.4" step="0.01"><span class="val" id="jitterV"></span></label>
+    <label>contrast <input type="range" id="contrast" min="0.15" max="1.6" step="0.01"><span class="val" id="contrastV"></span></label>
+    <label>trail <input type="range" id="trail" min="0.1" max="0.8" step="0.01"><span class="val" id="trailV"></span></label>
+    <label>depth <input type="range" id="octaves" min="2" max="8" step="0.25"><span class="val" id="octavesV"></span></label>
+    <label>wander <input type="range" id="wander" min="0" max="1" step="0.02"><span class="val" id="wanderV"></span></label>
+    <label>peak <input type="range" id="peak" min="0.03" max="0.30" step="0.01"><span class="val" id="peakV"></span></label>
+    <label>flow <input type="range" id="flow" min="0.2" max="2.5" step="0.02"><span class="val" id="flowV"></span></label>
+    <label>volume <input type="range" id="volume" min="0" max="1" step="0.01"><span class="val" id="volumeV"></span></label>
+    <button id="audioBtn" type="button">breath</button>
+    <button id="droneBtn" type="button">drone</button>
+    <button id="resetBtn" type="button">reset</button>
+    <span id="keys">space · sound &nbsp; a · breath &nbsp; d · drone &nbsp; i · readout &nbsp; [ ] · period &nbsp; - = · contrast &nbsp; r · reset</span>
+  </div>
+
+<script>
+'use strict';
+
+// The eternal tide. Every breath is a wave that crosses the whole screen and
+// never comes back: it arrives from below on the rise, runs fastest at the
+// top of the breath, eases through the fall, and leaves by the top edge,
+// its body fading forwards behind it. The next breath layers over what is
+// left of the last. Breaths alternate direction — one washes up the screen,
+// the next washes back down it — so the whole thing loops rather than always
+// running one way.
+//
+// The centre is not a point on the front but a MOMENT: a line across the
+// screen, perpendicular to the wave's travel, that each breath crosses once.
+// As the front approaches it the whole edge froths up — near-uniformly, since
+// every part of the line arrives together — the water beneath brightens and
+// warms, and the breath audio swells to its loudest. Past it, all of that
+// lets go again while the wave carries on to the top. Where the line sits is
+// drawn fresh for every breath (wander), so the peak comes a little earlier
+// or later each time, the way the top of a breath does. The wave's body is
+// two warped noise fields, one rolling at half the wave's speed, one rushing
+// ahead of it, so it has depth and moves inside itself.
+
+// --- parameters ---------------------------------------------------------------
+
+const DEFAULTS = {
+  period: 11, jitter: 0.15, contrast: 0.6, trail: 0.32, octaves: 5,
+  wander: 0.7, peak: 0.10, flow: 1.0, volume: 0.5, audio: true, drone: true,
+};
+const STORE = 'wall.eternal.params';
+let P = { ...DEFAULTS };
+try { P = { ...DEFAULTS, ...(JSON.parse(localStorage.getItem(STORE) || '{}')) }; } catch { /* defaults */ }
+function save() { try { localStorage.setItem(STORE, JSON.stringify(P)); } catch { /* fine */ } }
+
+// --- the cycle ------------------------------------------------------------------
+
+const rand = (a, b) => a + Math.random() * (b - a);
+const randInt = (a, b) => Math.floor(rand(a, b + 1));
+const smooth = (t) => { t = Math.min(Math.max(t, 0), 1); return t * t * (3 - 2 * t); };
+
+let cycleIndex = 0;
+let sighCountdown = randInt(8, 20);
+
+function envelopeOf(c, t) {
+  if (t < c.rise) {
+    const u = t / c.rise;
+    return { phase: 'rise', env: c.amp * (0.6 * smooth(u) + 0.4 * (1 - Math.pow(1 - u, 2.2))) };
+  }
+  t -= c.rise;
+  if (t < c.hold) return { phase: 'hold', env: c.amp * (1 - 0.04 * (t / c.hold)) };
+  t -= c.hold;
+  if (t < c.fall) {
+    const u = t / c.fall;
+    return { phase: 'fall', env: c.amp * 0.96 * Math.pow(1 - smooth(u), 1.4) };
+  }
+  return { phase: 'empty', env: 0 };
+}
+
+const CUM_N = 256;
+
+function makeCycle() {
+  cycleIndex++;
+  const dur = P.period * Math.exp(rand(-1, 1) * P.jitter);
+  let rise = 0.40 * rand(0.9, 1.1);
+  let hold = 0.10 * rand(0.6, 1.4);
+  let fall = 0.42 * rand(0.9, 1.1);
+  let empty = 0.08 * rand(0.3, 2.2);
+  const sum = rise + hold + fall + empty;
+  rise = dur * rise / sum; hold = dur * hold / sum; fall = dur * fall / sum; empty = dur * empty / sum;
+  let amp = 1.0;
+  if (--sighCountdown <= 0) { amp = 1.3; sighCountdown = randInt(8, 20); }
+  // Direction alternates every breath: up the screen, then back down it, so
+  // the tide loops instead of always running one way. +1 washes up, -1 down.
+  const c = { rise, hold, fall, empty, dur, amp, index: cycleIndex, dir: (cycleIndex % 2) ? 1 : -1 };
+  // The peak: the height (in screen units, 0 = mid-screen, ±0.5 = the edges)
+  // at which this breath's front froths, and the half-width of that moment.
+  // With no wander it always comes at mid-screen — the front crosses that
+  // around the top of the breath — and wander lets it come earlier or later.
+  // The height is absolute, so a downward breath meets its line coming the
+  // other way.
+  c.peak = { y: rand(-1, 1) * 0.30 * P.wander, w: P.peak * (1 + rand(-1, 1) * 0.35 * P.wander) };
+  // The front advances at the envelope's rate over a floor — it surges on the
+  // rise and coasts through the fall rather than stopping — and its position
+  // is that integral, normalised so it reaches the far edge as the fall ends.
+  c.cum = new Float32Array(CUM_N + 1);
+  let acc = 0;
+  for (let i = 1; i <= CUM_N; i++) {
+    acc += 0.35 + envelopeOf(c, (i - 0.5) / CUM_N * dur).env;
+    c.cum[i] = acc;
+  }
+  const iFall = Math.min(CUM_N, Math.round((rise + hold + fall) / dur * CUM_N));
+  c.cumEnd = c.cum[iFall];
+  c.seed = rand(-100, 100);
+  return c;
+}
+
+function progressOf(c, t) {
+  // Past the end of its cycle the wave keeps drifting at the floor speed
+  // rather than stopping or snapping back. A leftover wash must never move
+  // discontinuously at the exact moment the next breath begins — that is the
+  // one moment there is nothing on screen to cover it.
+  if (t >= c.dur) return (c.cum[CUM_N] + 0.35 * (t - c.dur) * CUM_N / c.dur) / c.cumEnd;
+  const u = Math.min(Math.max(t / c.dur, 0), 1) * CUM_N;
+  const i = Math.min(Math.floor(u), CUM_N - 1);
+  const f = u - i;
+  return (c.cum[i] * (1 - f) + c.cum[i + 1] * f) / c.cumEnd;
+}
+
+let cur = makeCycle();
+let cycleStart = 0;
+let waves = [];   // the last few breaths, newest last
+
+// Where the front is, in screen units, for a given progress through the
+// cycle: it starts just past one edge and ends past the other, which way
+// round depending on the breath's direction.
+const frontOf = (prog, dir) => dir * (-0.60 + 1.15 * prog);
+
+function spawn(c, start) {
+  waves.push({ c, start, amp: 0, lag: 0, prog: 0, pk: 0, pkA: 0 });
+  if (waves.length > 3) waves.shift();
+}
+
+function step(now, dt) {
+  let t = now - cycleStart;
+  // Several cycles can fall inside one frame once the period drops below the
+  // frame time, so this is a loop, not an `if` — a single step would let the
+  // clock slip further behind every frame until nothing rendered at all.
+  // Capped, then resynced, so a backgrounded tab returning after a minute
+  // doesn't try to catch up a thousand breaths.
+  for (let guard = 0; t >= cur.dur; guard++) {
+    cycleStart += cur.dur;
+    t -= cur.dur;
+    cur = makeCycle();
+    spawn(cur, cycleStart);
+    if (guard >= 6) { cycleStart = now; t = 0; break; }
+  }
+  const e = envelopeOf(cur, t);
+
+  let peak = 0, swell = 0;
+  for (const w of waves) {
+    const wt = now - w.start;
+    const env = envelopeOf(w.c, wt).env;   // 0 once the cycle is over
+    w.amp = env;
+    w.prog = progressOf(w.c, wt);
+    // Afterglow: follows the breath up quickly and lets go slowly, so the
+    // wave is still faintly there when the next one arrives.
+    const tau = env > w.lag ? 0.4 : 9.0;
+    w.lag += (env - w.lag) * Math.min(1, dt / tau);
+    // How near this wave's front is to its peak line, 0..1 — the same bell
+    // the shader uses for the froth, so what you hear is what you see.
+    // Signed by direction, so `d < 0` always means "still on its way there".
+    const a = 0.6 * env + 0.6 * w.lag;
+    const d = w.c.dir * (frontOf(w.prog, w.c.dir) - w.c.peak.y) / w.c.peak.w;
+    w.pk = Math.exp(-d * d) * a;
+    peak = Math.max(peak, w.pk);
+    // The ear gets a much wider bell than the eye, and a lopsided one: the
+    // sound starts gathering long before the front reaches the line and lets
+    // go over a shorter stretch after it. The froth can arrive as an event;
+    // the sound arriving as one is what made it brutal.
+    const da = d / (d < 0 ? 4.5 : 2.4);
+    w.pkA = Math.exp(-da * da) * a;
+    swell = Math.max(swell, w.pkA);
+  }
+  waves = waves.filter((w) => (now - w.start) < w.c.dur || w.lag > 0.004);
+  e.peak = peak;
+  e.swell = swell;
+  return e;
+}
+
+// --- audio ----------------------------------------------------------------------
+
+let ac = null, breathGain = null, breathFilter = null, breathPan = null, droneGain = null, master = null;
+
+function pinkBuffer(ctx, seconds) {
+  const n = Math.floor(seconds * ctx.sampleRate);
+  const buf = ctx.createBuffer(2, n, ctx.sampleRate);
+  for (let ch = 0; ch < 2; ch++) {
+    const d = buf.getChannelData(ch);
+    let b0 = 0, b1 = 0, b2 = 0, b3 = 0, b4 = 0, b5 = 0, b6 = 0;
+    for (let i = 0; i < n; i++) {
+      const w = Math.random() * 2 - 1;
+      b0 = 0.99886 * b0 + w * 0.0555179;
+      b1 = 0.99332 * b1 + w * 0.0750759;
+      b2 = 0.96900 * b2 + w * 0.1538520;
+      b3 = 0.86650 * b3 + w * 0.3104856;
+      b4 = 0.55000 * b4 + w * 0.5329522;
+      b5 = -0.7616 * b5 - w * 0.0168980;
+      d[i] = (b0 + b1 + b2 + b3 + b4 + b5 + b6 + w * 0.5362) * 0.11;
+      b6 = w * 0.115926;
+    }
+  }
+  return buf;
+}
+
+function startAudio() {
+  if (ac) return;
+  ac = new (window.AudioContext || window.webkitAudioContext)();
+  master = ac.createGain();
+  master.gain.value = P.volume;
+  master.connect(ac.destination);
+
+  const src = ac.createBufferSource();
+  src.buffer = pinkBuffer(ac, 12);
+  src.loop = true;
+  breathFilter = ac.createBiquadFilter();
+  breathFilter.type = 'lowpass';
+  breathFilter.Q.value = 0.5;
+  breathFilter.frequency.value = 200;
+  breathGain = ac.createGain();
+  breathGain.gain.value = 0;
+  breathPan = ac.createStereoPanner();
+  breathPan.pan.value = 0;   // the peak is a line across the whole screen, so it has no side
+  src.connect(breathFilter).connect(breathGain).connect(breathPan).connect(master);
+  src.start();
+
+  droneGain = ac.createGain();
+  droneGain.gain.value = P.drone ? 0.06 : 0;
+  const dLow = ac.createBiquadFilter();
+  dLow.type = 'lowpass';
+  dLow.frequency.value = 240;
+  dLow.connect(droneGain).connect(master);
+  for (const [type, freq, g] of [['sine', 55, 1], ['sine', 55.5, 0.8], ['triangle', 82.4, 0.25]]) {
+    const o = ac.createOscillator();
+    o.type = type; o.frequency.value = freq;
+    const og = ac.createGain(); og.gain.value = g;
+    o.connect(og).connect(dLow);
+    o.start();
+  }
+  document.getElementById('word').classList.remove('on');
+}
+
+// The breath sound follows the peak, not the envelope: it swells as the front
+// nears its line and lets go once past, so the loudest moment is the frothing
+// one. It rides the wide lopsided bell (`swell`, see step) rather than the
+// visual one, so the crescendo begins early in the breath and is long — a
+// gathering, not an onset. A fraction of the envelope stays under it so an
+// approaching wave is faintly audible before any of that. Everything below
+// is deliberately unhurried: the compressive gain curve keeps the last part
+// of the swell from running away, and the long time constants smooth what is
+// left of the frame-to-frame shape.
+function updateAudio(env, swell) {
+  if (!ac) return;
+  const t = ac.currentTime;
+  const e = Math.min(Math.max(swell, 0.25 * env), 1.15);
+  // The smoothing scales with the period: at a breath's pace this is the
+  // 0.30s that makes the swell unhurried, but at drum-beat periods the same
+  // constant would average every beat away into a flat hiss.
+  const tau = Math.min(0.30, Math.max(0.008, P.period * 0.027));
+  breathFilter.frequency.setTargetAtTime(150 * Math.pow(9, Math.min(e, 1)), t, tau * 1.17);
+  breathGain.gain.setTargetAtTime(P.audio ? 0.02 + 0.98 * Math.pow(e, 0.85) : 0, t, tau);
+}
+
+// --- the shader -----------------------------------------------------------------
+
+const VS = `
+attribute vec2 aPos;
+void main() { gl_Position = vec4(aPos, 0.0, 1.0); }
+`;
+
+const FS = `
+precision highp float;
+uniform vec2 uRes;
+uniform float uTime;
+uniform float uContrast;
+uniform float uOctaves;
+uniform float uTrail;
+uniform float uFlowK;
+uniform float uPos[3];
+uniform float uAmp[3];
+uniform float uLag[3];
+uniform float uPk[3];
+uniform float uPw[3];
+uniform float uSd[3];
+uniform float uDir[3];
+
+vec2 hash2(vec2 p) {
+  vec3 p3 = fract(vec3(p.xyx) * vec3(0.1031, 0.1030, 0.0973));
+  p3 += dot(p3, p3.yzx + 33.33);
+  return -1.0 + 2.0 * fract((p3.xx + p3.yz) * p3.zy);
+}
+float gnoise(vec2 p) {
+  vec2 i = floor(p), f = fract(p);
+  vec2 u = f * f * (3.0 - 2.0 * f);
+  return mix(mix(dot(hash2(i), f), dot(hash2(i + vec2(1, 0)), f - vec2(1, 0)), u.x),
+             mix(dot(hash2(i + vec2(0, 1)), f - vec2(0, 1)), dot(hash2(i + vec2(1, 1)), f - vec2(1, 1)), u.x), u.y);
+}
+float fbm(vec2 p, float oct, float det) {
+  float v = 0.0, a = 0.5, norm = 0.0;
+  mat2 m = mat2(0.8, 0.6, -0.6, 0.8);
+  for (int i = 0; i < 8; i++) {
+    float fi = float(i);
+    if (fi >= oct) break;
+    float w = clamp(oct - fi, 0.0, 1.0);
+    float fine = fi < 2.0 ? 1.0 : mix(0.3, 1.0, det);
+    v += a * w * fine * gnoise(p);
+    norm += a * w;
+    p = m * p * 2.02 + 7.3;
+    a *= 0.5;
+  }
+  return v / max(norm, 1e-4);
+}
+vec3 pal(float t) {
+  vec3 deep  = vec3(0.02, 0.05, 0.09);
+  vec3 slate = vec3(0.16, 0.30, 0.40);
+  vec3 foam  = vec3(0.78, 0.86, 0.90);
+  return t < 0.5 ? mix(deep, slate, t * 2.0) : mix(slate, foam, (t - 0.5) * 2.0);
+}
+
+// One breath's wave: its front, the body fading behind it, and its peak — the
+// line at height pk that the whole edge froths across as it passes. Returns
+// the colour in .rgb and, in .a, how thoroughly this wave has WASHED this
+// pixel — 0 ahead of the front, rising to 1 over a short stretch behind it.
+// main() uses that to take the older waves off the pixels it has passed.
+vec4 wave(vec2 uv, float aspect, float pos, float amp, float lag, float pk, float pw, float sd, float dir) {
+  float a = 0.6 * amp + 0.6 * lag;
+
+  vec2 ep = vec2(uv.x * 3.0 + sd, pos * 2.0 + sd * 0.3);
+  float edgeN = gnoise(ep) + 0.5 * gnoise(ep * 2.2 + 1.3) + 0.25 * gnoise(ep * 4.7 + 2.9);
+  float front = pos + 0.03 * edgeN;
+  // Measured along the direction of travel, so "behind the front" is below it
+  // for a breath washing up the screen and above it for one washing down.
+  float dy = (uv.y - front) * dir;
+  float behind = 1.0 - smoothstep(-0.012, 0.012, dy);
+  float trail = exp(min(dy, 0.0) / uTrail);
+
+  // The peak: how near THIS part of the edge is to the line. Measured on the
+  // local front rather than the wave's nominal position, so the tongues that
+  // run ahead reach it first — uniform across the edge, but not dead-uniform.
+  float dp = (front - pk) / pw;
+  float peak = exp(-dp * dp);
+  float det = exp(-(dy * dy) / (0.12 * 0.12)) * (0.35 + 0.65 * peak);
+
+  // Structure: anchored to the wave, rolling at half its speed, drifting sideways.
+  vec2 p = vec2(uv.x, dy) * 5.0 + vec2(sd, sd * 0.37);
+  p.y += 0.5 * front * dir * 5.0;
+  p.x += 0.04 * uTime * uFlowK;
+  vec2 q = vec2(fbm(p, uOctaves, det), fbm(p + vec2(5.2, 1.3), uOctaves, det));
+  vec2 r = vec2(fbm(p + 1.8 * q + vec2(1.7, 9.2), uOctaves, det),
+                fbm(p + 1.8 * q + vec2(8.3, 2.8), uOctaves, det));
+  float v = fbm(p + 1.6 * r, uOctaves, det);
+
+  // Turbulence: finer, rushing ahead of the front.
+  vec2 p2 = vec2(uv.x, uv.y * dir) * 11.0 + vec2(sd * 1.7, -front * dir * 11.0 * 1.4 - 0.15 * uTime * uFlowK);
+  float f = fbm(p2 + 1.2 * r, min(uOctaves, 5.0), det);
+
+  float body = (0.5 + 0.9 * v) * (0.6 + 0.8 * (0.5 + 0.7 * f));
+  float depthV = pow(clamp(body, 0.0, 1.0), 1.6);
+  // The froth: a faint seam along the edge everywhere, full across it at the
+  // peak; and the water just behind the edge lifts with it.
+  float froth = exp(-(dy * dy) / (0.035 * 0.035)) * (0.18 + 0.82 * peak) * (0.5 + 0.8 * max(f, 0.0));
+  float core = peak * exp(-(dy * dy) / (0.07 * 0.07)) * (0.55 + 0.9 * max(f, 0.0));
+
+  float lum = behind * trail * (0.04 + 0.62 * depthV * (1.0 + 0.3 * peak) + 0.25 * core * (0.5 + depthV))
+            + froth * (0.35 + 0.45 * peak);
+  lum *= a;
+  float t = clamp(lum * uContrast, 0.0, 1.0);
+  vec3 col = pal(t) * pow(t, 0.5);
+  // The peak runs warm and pale: the one moment the colour lifts.
+  float warm = core * min(a, 1.0) * (0.5 + 0.5 * max(f, 0.0));
+  col = mix(col, vec3(1.0, 0.90, 0.72) * t, clamp(warm * 0.8, 0.0, 1.0));
+
+  // The wash. Follows the ragged local front, so the older water is carried
+  // off along the same uneven line the new one arrives on, and comes in over
+  // 0.22 screen units so it reads as the water taking it rather than a wipe.
+  // Scaled by presence: a wave too faint to see is too faint to clean.
+  float wash = smoothstep(0.0, 0.22, -dy) * clamp(a * 2.0, 0.0, 1.0);
+  return vec4(col, wash);
+}
+
+void main() {
+  vec2 uv = (gl_FragCoord.xy - 0.5 * uRes) / uRes.y;
+  float aspect = uRes.x / uRes.y;
+  vec3 acc = vec3(0.0);
+  // Newest wave first (the array is oldest-first, so count down). Each one
+  // lays down its own light, then takes the older ones off everything it has
+  // already washed over — so a leftover trail is cleaned by the next tide
+  // passing through it, not by vanishing on a timer of its own.
+  float keep = 1.0;
+  for (int i = 2; i >= 0; i--) {
+    float a = 0.6 * uAmp[i] + 0.6 * uLag[i];
+    if (a < 0.003) continue;
+    vec4 c = wave(uv, aspect, uPos[i], uAmp[i], uLag[i], uPk[i], uPw[i], uSd[i], uDir[i]);
+    acc = 1.0 - (1.0 - acc) * (1.0 - c.rgb * keep);   // screen: layers lift each other, never burn
+    keep *= 1.0 - c.a;
+  }
+  vec3 col = pow(acc, vec3(1.0 / 1.1));
+  col += (hash2(gl_FragCoord.xy + uTime).x) / 255.0;
+  col += vec3(0.039, 0.039, 0.047);
+  gl_FragColor = vec4(col, 1.0);
+}
+`;
+
+const canvas = document.getElementById('gl');
+const gl = canvas.getContext('webgl', { antialias: false, alpha: false });
+if (!gl) document.getElementById('word').textContent = 'webgl unavailable';
+
+function compile(type, src) {
+  const s = gl.createShader(type);
+  gl.shaderSource(s, src);
+  gl.compileShader(s);
+  if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s));
+  return s;
+}
+const prog = gl.createProgram();
+gl.attachShader(prog, compile(gl.VERTEX_SHADER, VS));
+gl.attachShader(prog, compile(gl.FRAGMENT_SHADER, FS));
+gl.linkProgram(prog);
+if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(prog));
+gl.useProgram(prog);
+const buf = gl.createBuffer();
+gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+const aPos = gl.getAttribLocation(prog, 'aPos');
+gl.enableVertexAttribArray(aPos);
+gl.vertexAttribPointer(aPos, 2, gl.FLOAT, false, 0, 0);
+const U = {};
+for (const n of ['uRes', 'uTime', 'uContrast', 'uOctaves', 'uTrail', 'uFlowK', 'uPos', 'uAmp', 'uLag', 'uPk', 'uPw', 'uSd', 'uDir']) {
+  U[n] = gl.getUniformLocation(prog, n);
+}
+
+function resize() {
+  const dpr = Math.min(window.devicePixelRatio || 1, 1.0);
+  const w = Math.floor(innerWidth * dpr), h = Math.floor(innerHeight * dpr);
+  if (canvas.width !== w || canvas.height !== h) {
+    canvas.width = w; canvas.height = h;
+    gl.viewport(0, 0, w, h);
+  }
+}
+resize();
+
+// --- loop -------------------------------------------------------------------------
+
+const infoEl = document.getElementById('info');
+let last = performance.now() / 1000;
+cycleStart = last;
+spawn(cur, cycleStart);
+
+const arr = { pos: new Float32Array(3), amp: new Float32Array(3), lag: new Float32Array(3),
+              pk: new Float32Array(3), pw: new Float32Array(3), sd: new Float32Array(3),
+              dir: new Float32Array(3) };
+
+function frame() {
+  requestAnimationFrame(frame);
+  const now = performance.now() / 1000;
+  const dt = Math.min(now - last, 0.1);
+  last = now;
+  resize();
+
+  const e = step(now, dt);
+  updateAudio(e.env, e.swell);
+
+  for (let i = 0; i < 3; i++) {
+    const w = waves[i];
+    arr.pos[i] = w ? frontOf(w.prog, w.c.dir) : 0;
+    arr.amp[i] = w ? w.amp : 0;
+    arr.lag[i] = w ? w.lag : 0;
+    arr.pk[i] = w ? w.c.peak.y : 0;
+    arr.pw[i] = w ? w.c.peak.w : 1;
+    arr.sd[i] = w ? w.c.seed : 0;
+    arr.dir[i] = w ? w.c.dir : 1;
+  }
+  gl.uniform2f(U.uRes, canvas.width, canvas.height);
+  gl.uniform1f(U.uTime, now % 1000);
+  gl.uniform1f(U.uContrast, P.contrast);
+  gl.uniform1f(U.uOctaves, P.octaves);
+  gl.uniform1f(U.uTrail, P.trail);
+  gl.uniform1f(U.uFlowK, P.flow);
+  gl.uniform1fv(U.uPos, arr.pos);
+  gl.uniform1fv(U.uAmp, arr.amp);
+  gl.uniform1fv(U.uLag, arr.lag);
+  gl.uniform1fv(U.uPk, arr.pk);
+  gl.uniform1fv(U.uPw, arr.pw);
+  gl.uniform1fv(U.uSd, arr.sd);
+  gl.uniform1fv(U.uDir, arr.dir);
+  gl.drawArrays(gl.TRIANGLES, 0, 3);
+
+  if (infoEl.classList.contains('on')) {
+    const pkPct = Math.round((0.5 + cur.peak.y) * 100);   // height of this breath's peak line, % up the screen
+    infoEl.textContent = `cycle ${cur.index} ${cur.dir > 0 ? '↑' : '↓'} · ${e.phase} · ${cur.dur.toFixed(1)}s · ${waves.length} waves · peak ${pkPct}% · ${e.peak.toFixed(2)} · swell ${e.swell.toFixed(2)}` + (cur.amp > 1 ? ' · sigh' : '');
+  }
+}
+requestAnimationFrame(frame);
+
+// --- controls -------------------------------------------------------------------
+
+const sliders = ['period', 'jitter', 'contrast', 'trail', 'octaves', 'wander', 'peak', 'flow', 'volume'];
+// Period spans a breath (24s) down to a drum beat (1/32s), so its slider is
+// log2 seconds rather than seconds — a linear one would spend nearly all its
+// travel in the last inch. Everything else stays linear and maps straight
+// through. Below a second the readout switches to hz, which is what the fast
+// end is actually for.
+const PERIOD = { min: 1 / 32, max: 24 };
+const toEl = { period: (v) => Math.log2(v) };
+const fromEl = { period: (v) => Math.pow(2, v) };
+const fmt = {
+  period: (v) => (v < 1 ? (1 / v).toFixed(v < 0.2 ? 0 : 1) + 'hz' : v.toFixed(1) + 's'),
+  jitter: (v) => Math.round(v * 100) + '%',
+  octaves: (v) => v.toFixed(2),
+};
+function paint() {
+  for (const k of sliders) {
+    const el = document.getElementById(k);
+    el.value = (toEl[k] || ((v) => v))(P[k]);
+    document.getElementById(k + 'V').textContent = (fmt[k] || ((v) => v.toFixed(2)))(P[k]);
+  }
+  document.getElementById('audioBtn').classList.toggle('on', P.audio);
+  document.getElementById('droneBtn').classList.toggle('on', P.drone);
+  if (master) master.gain.setTargetAtTime(P.volume, ac.currentTime, 0.05);
+  if (droneGain) droneGain.gain.setTargetAtTime(P.drone ? 0.06 : 0, ac.currentTime, 0.3);
+}
+for (const k of sliders) {
+  document.getElementById(k).addEventListener('input', (ev) => {
+    const raw = Number(ev.target.value);
+    P[k] = fromEl[k] ? fromEl[k](raw) : raw;
+    // A new period normally takes effect on the next breath, which is right
+    // during a sit but useless when dragging from 11s to 32hz — you would
+    // wait out the old cycle first. On a big jump, end the current cycle now.
+    // The wave already on screen is not cut off: it keeps drifting and the
+    // next one washes it away, exactly as at any other cycle boundary.
+    if (k === 'period' && (P.period > cur.dur * 2 || P.period < cur.dur / 2)) {
+      cycleStart = performance.now() / 1000;
+      cur = makeCycle();
+      spawn(cur, cycleStart);
+    }
+    paint(); save();
+  });
+}
+document.getElementById('audioBtn').addEventListener('click', () => { P.audio = !P.audio; startAudio(); paint(); save(); });
+document.getElementById('droneBtn').addEventListener('click', () => { P.drone = !P.drone; startAudio(); paint(); save(); });
+document.getElementById('resetBtn').addEventListener('click', () => { P = { ...DEFAULTS }; paint(); save(); });
+paint();
+
+let revealTimer = null;
+function reveal() {
+  document.body.classList.add('reveal');
+  if (revealTimer) clearTimeout(revealTimer);
+  revealTimer = setTimeout(() => document.body.classList.remove('reveal'), 3200);
+}
+window.addEventListener('mousemove', reveal);
+document.getElementById('controls').addEventListener('mousedown', reveal);
+window.addEventListener('click', () => startAudio());
+
+window.addEventListener('keydown', (ev) => {
+  const k = ev.key;
+  if (k === ' ') { ev.preventDefault(); startAudio(); return; }
+  if (k === 'a' || k === 'A') { P.audio = !P.audio; startAudio(); }
+  else if (k === 'd' || k === 'D') { P.drone = !P.drone; startAudio(); }
+  else if (k === 'i' || k === 'I') { infoEl.classList.toggle('on'); return; }
+  // Quarter-octave steps, since the range is now logarithmic.
+  else if (k === '[') P.period = Math.max(PERIOD.min, P.period / Math.pow(2, 0.25));
+  else if (k === ']') P.period = Math.min(PERIOD.max, P.period * Math.pow(2, 0.25));
+  else if (k === '-') P.contrast = Math.max(0.15, +(P.contrast - 0.05).toFixed(2));
+  else if (k === '=' || k === '+') P.contrast = Math.min(1.6, +(P.contrast + 0.05).toFixed(2));
+  else if (k === 'r' || k === 'R') P = { ...DEFAULTS };
+  else return;
+  paint(); save();
+});
+</script>
+</body>
+</html>
